@@ -356,10 +356,186 @@ async function recipeDetail(key, body) {
   };
 }
 
+// ---------- Reseptin tuonti linkistä tai keittokirjakuvasta ----------
+
+// Poimii HTML-sivulta JSON-LD Recipe -datan (tarkin lähde) sekä siistityn leipätekstin.
+function extractRecipeFromHtml(html) {
+  const ldBlocks = [];
+  const scriptRe = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = scriptRe.exec(html)) !== null) {
+    const raw = m[1].trim();
+    if (/"Recipe"/i.test(raw)) ldBlocks.push(raw.slice(0, 12000));
+  }
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const metaDesc = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i);
+  const bodyText = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<svg[\s\S]*?<\/svg>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 14000);
+
+  return [
+    titleMatch ? `OTSIKKO: ${titleMatch[1].trim()}` : "",
+    metaDesc ? `KUVAUS: ${metaDesc[1].trim()}` : "",
+    ldBlocks.length ? `JSON-LD RESEPTIDATA:\n${ldBlocks.join("\n").slice(0, 14000)}` : "",
+    `SIVUN TEKSTI:\n${bodyText}`
+  ].filter(Boolean).join("\n\n");
+}
+
+async function fetchRecipePageText(url, tavilyKey) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 10000);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "fi-FI,fi;q=0.9,en;q=0.8"
+      },
+      redirect: "follow",
+      signal: ac.signal
+    });
+    if (res.ok) {
+      const html = await res.text();
+      const extracted = extractRecipeFromHtml(html);
+      if (extracted.length > 250) return extracted;
+    }
+  } catch (e) { /* siirrytään varakeinoon */ }
+  finally { clearTimeout(timer); }
+
+  if (tavilyKey) {
+    try {
+      const r = await fetch("https://api.tavily.com/extract", {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: `Bearer ${tavilyKey}` },
+        body: JSON.stringify({ urls: [url], extract_depth: "advanced", format: "text" })
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const raw = d?.results?.[0]?.raw_content || d?.results?.[0]?.content || "";
+        if (raw.trim().length > 100) return String(raw).slice(0, 18000);
+      }
+    } catch (e) {}
+  }
+  return null;
+}
+
+function buildImportPrompt({ sourceLabel, sourceUrl, pageText, diners, cookTwice, effective, categories, fridge, diet }) {
+  const catLine = categories.length > 0 ? `TÄSMÄLLEEN yksi näistä: ${categories.join(", ")}` : "kaupan osasto suomeksi";
+  return `Olet tarkka suomalainen keittiömestari. Tehtäväsi on lukea resepti (${sourceLabel}) ja muuntaa se suomenkieliseksi, skaalatuksi reseptiksi.
+
+KÄYTTÄJÄLLÄ ON JO KOTONA: ${fridge.length > 0 ? fridge.join(", ") : "ei ilmoitettuja aineksia"}.
+RUOKAILIJAT: ${diners}${cookTwice ? " (syödään kahdesti)" : ""} => skaalaa TÄSMÄLLEEN ${effective} annokselle.${diet === "mixed" ? '\nPERHEESSÄ ON YKSI KASVISSYÖJÄ: lisää "vege_note"-kenttään 1 lauseen vinkki, miten yhden annoksen tekee kasvisversiona.' : diet === "vege" ? '\nRUOKAVALIO ON KASVIS: muunna liha/kala luontevaksi kasvisproteiiniksi (esim. tofu, halloumi, pavut) ja aseta "is_vegetarian": true.' : ""}
+
+SÄÄNNÖT:
+1. Säilytä alkuperäisen reseptin idea ja maut uskollisesti. Jos resepti on vieraalla kielellä, suomenna nimi, ainekset ja ohje luontevasti.
+2. Tunnista alkuperäinen annosmäärä ("original_servings", jos ei mainita, arvioi tyypillinen esim. 4) ja SKAALAA kaikki ainesmäärät suhteessa ${effective} / original_servings.
+3. Muunna mahdolliset ulkomaiset mitat (cup, oz, lb, tbsp, tsp, Fahrenheit) suomalaisiin metrisiin yksiköihin (g, kg, dl, l, rkl, tl, kpl) ja Celsius-asteiksi.
+4. Listaa KAIKKI reseptin ainekset (myös mausteet, öljy, voi, suola). Aseta in_fridge = true vain perusmausteille/vedelle sekä aineksille, jotka ovat käyttäjän kotilistalla.
+5. to_shopping_list = "Aines (määrä)" ostettaville aineksille, ja "" jos in_fridge = true.
+6. Ehdota "side_dishes"-kenttään 2–3 reseptiin sopivaa lisuketta (title, ingredients, nutrition_per_serving) skaalattuna ${effective} annokselle (jos resepti kaipaa lisukkeen tai vaihtoehtoja).
+7. Laske "price_eur" (suomalaisen ruokakaupan arvioitu hinta käytetylle määrälle) ja "nutrition_per_serving" (kcal, proteiini, hiilihydraatit, rasva, kuitu per annos) sekä arvioi "total_time_minutes".
+8. Kirjoita "instructions_brief" (4–7 selkeää lausetta suomeksi: työvaiheet, lämpötilat ja kypsennysajat).
+${pageText ? `\nLÄHDEMATERIAALI:\n${pageText}` : ""}
+
+Vastaa PELKÄLLÄ JSON-taulukolla (1 resepti), ei muuta tekstiä:
+[{
+  "recipe_title": "reseptin nimi suomeksi",
+  "cuisine": "keittiötyyli suomeksi, esim. Italialainen",
+  "source_url": ${sourceUrl ? JSON.stringify(sourceUrl) : "null"},
+  "original_servings": 4,
+  "target_servings": ${effective},
+  "ingredients": [{"name": "aines perusmuodossa", "amount_needed": "esim. 400 g", "in_fridge": false, "to_shopping_list": "Aines (400 g)", "cat": ${JSON.stringify(catLine)}, "price_eur": 2.4}],
+  "side_dishes": [{"title": "lisukkeen nimi", "ingredients": [{"name": "aines", "amount_needed": "800 g", "cat": ${JSON.stringify(catLine)}, "price_eur": 1.5}], "nutrition_per_serving": {"energy_kcal": 150, "protein_g": 3, "carbs_g": 25, "fat_g": 4}}],
+  "nutrition_per_serving": {"energy_kcal": 520, "protein_g": 35, "carbs_g": 45, "fat_g": 20, "fiber_g": 6},
+  "total_time_minutes": 35,
+  "is_vegetarian": false,
+  "vege_note": "",
+  "instructions_brief": "4-7 lausetta suomeksi"
+}]`;
+}
+
+async function importRecipe(keys, body) {
+  const diners = Math.min(12, Math.max(1, parseInt(body.diners, 10) || 4));
+  const cookTwice = body.cook_twice === true;
+  const effective = diners * (cookTwice ? 2 : 1);
+  const categories = strList(body.categories, 40);
+  const fridge = strList(body.ingredients, 60);
+  const diet = ["vege", "mixed"].includes(body.diet) ? body.diet : "all";
+  const rawUrl = String(body.url || "").trim();
+
+  if (body.image) {
+    const image = validateImage(body.image);
+    const prompt = buildImportPrompt({
+      sourceLabel: "valokuva keittokirjan sivusta, lehdestä tai ruutukaappauksesta",
+      sourceUrl: null,
+      pageText: "",
+      diners, cookTwice, effective, categories, fridge, diet
+    });
+    const { data } = await callGemini(keys, {
+      contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: image }] }],
+      generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+    });
+    const recipes = normalizeRecipes(parseJson(extractText(data), "[", "]"), effective, 1, diet, fridge);
+    if (recipes.length === 0) throw new ApiError(422, "Kuvasta ei tunnistettu reseptiä – ota tarkempi kuva aineslistasta ja ohjeesta");
+    return { effective_diners: effective, recipes };
+  }
+
+  if (!/^https?:\/\/\S+/i.test(rawUrl)) {
+    throw new ApiError(400, "Anna kelvollinen verkko-osoite (alkaa http:// tai https://)");
+  }
+  const cleanUrl = rawUrl.slice(0, 600);
+  const pageText = await fetchRecipePageText(cleanUrl, keys.tavily);
+
+  let recipes = [];
+  if (pageText) {
+    const prompt = buildImportPrompt({
+      sourceLabel: `verkkosivu ${cleanUrl}`,
+      sourceUrl: cleanUrl,
+      pageText,
+      diners, cookTwice, effective, categories, fridge, diet
+    });
+    const { data } = await callGemini(keys, {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+    });
+    recipes = normalizeRecipes(parseJson(extractText(data), "[", "]"), effective, 1, diet, fridge);
+  } else {
+    const prompt = buildImportPrompt({
+      sourceLabel: `hae Google-haulla tämä tarkka reseptisivu: ${cleanUrl}`,
+      sourceUrl: cleanUrl,
+      pageText: `Etsi verkosta osoitteen ${cleanUrl} resepti ja sen tarkat ainekset. Jos et löydä kyseistä reseptiä luotettavasti, palauta tyhjä taulukko [].`,
+      diners, cookTwice, effective, categories, fridge, diet
+    });
+    recipes = await callWithSearchFallback(
+      keys,
+      [{ role: "user", parts: [{ text: prompt }] }],
+      data => normalizeRecipes(parseJson(extractText(data), "[", "]"), effective, 1, diet, fridge),
+      0.2,
+      true
+    );
+  }
+
+  if (recipes.length === 0) {
+    throw new ApiError(422, "Reseptiä ei saatu luettua tästä linkistä – ota sivusta ruutukaappaus ja käytä 'Kuvaa keittokirja' -painiketta");
+  }
+  recipes[0].source_url = cleanUrl;
+  return { effective_diners: effective, recipes };
+}
+
 module.exports = createHandler(async (key, body) => {
   if (body.step === "identify") return identifyIngredients(key, body);
   if (body.step === "recipes") return generateRecipes(key, body, "recipes");
   if (body.step === "week") return generateRecipes(key, body, "week");
   if (body.step === "detail") return recipeDetail(key, body);
+  if (body.step === "import") return importRecipe(key, body);
   throw new ApiError(400, "Tuntematon vaihe (step)");
 });

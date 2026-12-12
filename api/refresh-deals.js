@@ -1,55 +1,62 @@
 // Corsia – päivän tärppien haku (POST /api/refresh-deals).
 // Runko: { categories: [...] }   Vastaus: { deals: [{ cat, name, price, store, mainCat }] }
-//
-// Järjestys:
-//  1) Geminin Google-haku (maadoitus, gemini-2.5-flash, ei Lite-malleja; tools: [{ googleSearch: {} }]).
-//  2) Jos se antaa virheen (400, 429, aikakatkaisu ym.): Tavily-haku (ilmainen, ei korttia) -> haettu teksti
-//     annetaan Geminille tavallisena kehotteena ILMAN tools-kenttää. Tekoäly poimii tarjoukset VAIN siitä tekstistä,
-//     ja jokaisen hinnan on löydyttävä haetusta tekstistä (muuten tarjous hylätään) – hintoja ei keksitä.
-const { ApiError, callGemini, callWithSearchFallback, extractText, strList, createHandler, isSearchBlocked } = require("./_lib/gemini");
+
+const { ApiError, callGemini, extractText, strList, createHandler, isSearchBlocked } = require("./_lib/gemini");
 
 const TAVILY_URL = "https://api.tavily.com/search";
-// Vain nämä neljä Vantaan myymälää (Tammisto ja Pakkala, jossa Jumbo sijaitsee). Muiden paikkakuntien tarjouksia ei hyväksytä.
-const STORE_NAMES = ["K-Citymarket Tammisto", "K-Citymarket Jumbo (Pakkala)", "Prisma Jumbo (Pakkala)", "Lidl Tammisto"];
-const COMBINED_QUERY = "K-Citymarket Tammisto Vantaa, K-Citymarket Jumbo Prisma Jumbo Pakkala Vantaa, Lidl ruokatarjoukset viikko";
-// Hakutuloksista hyväksytään vain myymäläkohtaiset osoitteet (ei esim. k-citymarket-oulu) tai Lidlin valtakunnallinen viikkomainos
-const ALLOWED_URL = /(vantaa-tammisto|vantaa-jumbo|prisma-jumbo|jumbo|pakkala|tammisto|lidl\.fi)/i;
 
-// Kaupan nimi -> yksi neljästä sallitusta nimestä, tai null (muu myymälä/paikkakunta -> tarjous hylätään)
-function canonicalStore(raw) {
-  const t = String(raw || "").toLowerCase();
-  if (/citymarket/.test(t)) {
-    if (/tammisto/.test(t)) return STORE_NAMES[0];
-    if (/(jumbo|pakkala)/.test(t)) return STORE_NAMES[1];
-    return null;                                   // "K-Citymarket" ilman paikkaa tai muu paikkakunta
-  }
-  if (/prisma/.test(t)) return /(jumbo|pakkala)/.test(t) ? STORE_NAMES[2] : null;
-  if (/lidl/.test(t)) {                            // Lidlin viikkotarjoukset ovat samat kaikissa myymälöissä
-    const rest = t.replace(/lidl/g, " ").split(/[^a-zåäö]+/).filter(Boolean);
-    return rest.every(w => ["tammisto", "vantaa", "pakkala", "suomi"].includes(w)) ? STORE_NAMES[3] : null;
-  }
-  return null;
-}
-const SEARCH_DOMAINS = ["k-ruoka.fi", "s-kaupat.fi", "prisma.fi", "lidl.fi"];
-// Kauppakohtaiset lähteet: tarjouslehtisivut luetaan suoraan (Tavily Extract), hakutulokset kohdistetaan kauppaan osoitteen perusteella.
-// hint = osoite, josta hakutulos tunnistetaan juuri tämän kaupan sivuksi (muut osoitteet, esim. toiset paikkakunnat, hylätään).
-const STORE_SOURCES = [
-  { store: STORE_NAMES[0], hint: /k-citymarket-vantaa-tammisto/i, domains: ["k-ruoka.fi"], query: "K-Citymarket Vantaa Tammisto tarjoukset viikko",
-    pages: ["https://www.k-ruoka.fi/tarjouslehdet/kauppa/k-citymarket-vantaa-tammisto", "https://www.k-ruoka.fi/kauppa/k-citymarket-vantaa-tammisto/tarjoukset"] },
-  { store: STORE_NAMES[1], hint: /k-citymarket-vantaa-jumbo/i, domains: ["k-ruoka.fi"], query: "K-Citymarket Vantaa Jumbo Pakkala tarjoukset viikko",
-    pages: ["https://www.k-ruoka.fi/tarjouslehdet/kauppa/k-citymarket-vantaa-jumbo", "https://www.k-ruoka.fi/kauppa/k-citymarket-vantaa-jumbo/tarjoukset"] },
-  { store: STORE_NAMES[2], hint: /prisma-jumbo/i, domains: ["s-kaupat.fi", "prisma.fi"], query: "Prisma Jumbo Vantaa Pakkala tarjoukset viikko",
-    pages: ["https://www.s-kaupat.fi/myymala/prisma-jumbo"] },
-  { store: STORE_NAMES[3], hint: /lidl\.fi/i, domains: ["lidl.fi"], query: "Lidl viikon tarjoukset ruoka",
-    pages: [] }
+const STORE_NAMES = [
+  "K-Citymarket Tammisto",
+  "K-Citymarket Jumbo (Pakkala)",
+  "Prisma Jumbo (Pakkala)",
+  "Lidl Tammisto"
 ];
-const normUrl = u => String(u || "").toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
-const MIN_STORE_CHARS = 300;   // alle tämän: tehdään kohdennettu lisähaku kyseiselle kaupalle
-const LEAFLET_CHARS = 16000;  // yhdestä lehtisivusta
-const SEARCH_CHARS = 3000;    // yhdestä hakutuloksesta
+
+const STORE_CONFIGS = [
+  {
+    store: STORE_NAMES[0],
+    matchText: /(citymarket|k-ruoka).{0,40}tammisto|tammisto.{0,40}citymarket/i,
+    urlHint: /tammisto/i,
+    query: "K-Citymarket Vantaa Tammisto tarjoukset tämä viikko tarjouslehti kala liha",
+    pages: ["https://www.k-ruoka.fi/kauppa/k-citymarket-vantaa-tammisto/tarjoukset"]
+  },
+  {
+    store: STORE_NAMES[1],
+    matchText: /(citymarket|k-ruoka).{0,40}(jumbo|pakkala)|(jumbo|pakkala).{0,40}citymarket/i,
+    urlHint: /vantaa-jumbo|cm-jumbo/i,
+    query: "K-Citymarket Vantaa Jumbo tarjoukset tämä viikko tarjouslehti kala liha",
+    pages: ["https://www.k-ruoka.fi/kauppa/k-citymarket-vantaa-jumbo/tarjoukset"]
+  },
+  {
+    store: STORE_NAMES[2],
+    matchText: /(prisma|s-kaupat).{0,40}(jumbo|pakkala)|(jumbo|pakkala).{0,40}prisma/i,
+    urlHint: /prisma-jumbo|s-kaupat\.fi.*jumbo/i,
+    query: "Prisma Jumbo Vantaa tarjoukset asiakasomistajapäivät ruoka viikko",
+    pages: ["https://www.s-kaupat.fi/myymala/prisma-jumbo"]
+  },
+  {
+    store: STORE_NAMES[3],
+    matchText: /\blidl\b/i,
+    urlHint: /lidl/i,
+    query: "Lidl Suomi viikon tarjoukset ruokatarjoukset superlauantai tämä viikko",
+    pages: ["https://www.lidl.fi/c/viikon-tarjoukset/a10006055"]
+  }
+];
+
 const clean = t => String(t || "").replace(/\s+/g, " ").trim();
 
-// Poimii tarjoukset vastauksesta, vaikka mukana olisi selitystekstiä tai lähdeviitteitä.
+function canonicalStore(raw) {
+  const t = String(raw || "").toLowerCase();
+  if (/citymarket|cittari/.test(t)) {
+    if (/tammisto/.test(t)) return STORE_NAMES[0];
+    if (/(jumbo|pakkala)/.test(t)) return STORE_NAMES[1];
+    return null;
+  }
+  if (/prisma/.test(t)) return /(jumbo|pakkala|vantaa)/.test(t) ? STORE_NAMES[2] : null;
+  if (/lidl/.test(t)) return STORE_NAMES[3];
+  return null;
+}
+
 function parseDeals(data) {
   const text = extractText(data);
   const start = text.indexOf("["), end = text.lastIndexOf("]");
@@ -70,85 +77,96 @@ function parseDeals(data) {
       store: d.store ?? d.kauppa ?? d.myymala,
       mainCat: d.mainCat ?? d.main_cat
     }))
-    .filter(d => d.name)
+    .filter(d => d.name && d.price)
     .slice(0, 80)
     .map(d => ({
-      cat: String(d.cat || "🔥 Tärppi"),
-      name: String(d.name),
-      price: String(d.price || ""),
-      store: String(d.store || ""),
-      mainCat: d.mainCat ? String(d.mainCat) : null
+      cat: String(d.cat || "🔥 Tärppi").trim(),
+      name: String(d.name).trim(),
+      price: String(d.price).trim(),
+      store: String(d.store || "").trim(),
+      mainCat: d.mainCat ? String(d.mainCat).trim() : null
     }));
 }
 
-// Tarjousten määrä: enintään 10 per kauppa (yhteensä enintään 40), kala- ja lihatarjoukset kunkin kaupan alussa
 const MAX_PER_STORE = 10;
 const MAX_DEALS = 40;
-const MEAT_FISH = /(kala|lohi|siika|silakka|kuha|ahven|taimen|katkarap|rapu|äyriäi|liha|nauta|naudan|possu|porsa|sian|broileri|kana|kanan|kalkkuna|pihvi|filee|fileepihvi|paisti|ribsi|kylki|makkara|nakki|kinkku|pekoni|poro|riista|hirvi|lammas|ulkofile|sisäfile|flank|lihapulla)/i;
+const MEAT_FISH = /(kala|lohi|kirjolohi|siika|silakka|kuha|ahven|taimen|katkarap|rapu|äyriäi|liha|nauta|naudan|possu|porsa|sian|broileri|kana|kanan|kalkkuna|pihvi|filee|paisti|ribsi|kylki|makkara|nakki|kinkku|pekoni|poro|riista|lammas|ulkofile|sisäfile|jauheliha)/i;
 const isMeatFish = d => d.mainCat === "Liha" || MEAT_FISH.test(`${d.name} ${d.cat}`);
 
 function finalizeDeals(rawDeals) {
-  // Vain Tammiston ja Pakkalan myymälät: muut kaupat (esim. toinen paikkakunta) pudotetaan ja nimet yhdenmukaistetaan
-  const deals = rawDeals.map(d => ({ ...d, store: canonicalStore(d.store) })).filter(d => d.store);
+  const deals = rawDeals
+    .map(d => ({ ...d, store: canonicalStore(d.store) }))
+    .filter(d => d.store && /\d/.test(d.price));
   const seen = new Set();
-  const groups = new Map();                       // kauppa -> tarjoukset, kauppojen järjestys säilyy
+  const groups = new Map();
   deals.forEach(d => {
-    const key = `${d.store}|${d.name}|${d.price}`.toLowerCase();
-    if (seen.has(key)) return;                    // sama tarjous kahdesti pois
+    const key = `${d.store}|${d.name.toLowerCase().slice(0, 25)}`;
+    if (seen.has(key)) return;
     seen.add(key);
-    const store = d.store || "";
-    if (!groups.has(store)) groups.set(store, []);
-    groups.get(store).push(d);
+    if (!groups.has(d.store)) groups.set(d.store, []);
+    groups.get(d.store).push(d);
   });
   const out = [];
-  groups.forEach(list => {
+  STORE_NAMES.forEach(storeName => {
+    const list = groups.get(storeName) || [];
     const meat = list.filter(isMeatFish), rest = list.filter(d => !isMeatFish(d));
-    out.push(...[...meat, ...rest].slice(0, MAX_PER_STORE));   // kala ja liha ensin, enintään 10 / kauppa
+    out.push(...[...meat, ...rest].slice(0, MAX_PER_STORE));
   });
   return out.slice(0, MAX_DEALS);
 }
 
-async function tavilySearch(apiKey, query, domains) {
+// ---------- 1) Gemini Google Search (rinnakkaiset täsmähaut per kauppa) ----------
+
+async function groundedDealsForStore(keys, cfg, cats, today) {
+  const prompt = `Tänään on ${today}. Hae Google-haulla tämän viikon voimassa olevat ruokatarjoukset myymälälle: ${cfg.store}.
+Hakuvihje: ${cfg.query} (lähteenä esim. ${cfg.pages[0] || "kaupan oma sivu tai viikkomainos"}).
+SÄÄNNÖT:
+1. Palauta VAIN aitoja, nyt voimassa olevia ruokatarjouksia tästä myymälästä (Lidlillä valtakunnalliset viikkotarjoukset). Älä ota muiden kaupunkien tarjouksia äläkä keksi hintoja.
+2. Jokaisella tuotteella on oltava selkeä eurohinta (esim. "9,90 €/kg", "2,49 €" tai "2 pkt 5,00 €").
+3. Etsi enintään 10 parasta tarjousta. Painota kalaa, lihaa ja kanaa ensin, sitten hevi, maitotuotteet ja kahvi/peruselintarvikkeet.
+4. "store" on TÄSMÄLLEEN "${cfg.store}".
+
+Vastaa PELKÄLLÄ JSON-taulukolla ilman selityksiä:
+[{"cat": "🐟 Kala", "name": "Tuotteen tarkka nimi", "price": "12,90 €/kg", "store": "${cfg.store}", "mainCat": "yksi näistä: ${cats}"}]`;
+
+  const { data } = await callGemini(keys, {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    tools: [{ googleSearch: {} }],
+    generationConfig: { temperature: 0.2 }
+  });
+  return parseDeals(data).map(d => ({ ...d, store: cfg.store }));
+}
+
+async function fetchAllGrounded(keys, cats, today) {
+  const settled = await Promise.allSettled(
+    STORE_CONFIGS.map(cfg => groundedDealsForStore(keys, cfg, cats, today))
+  );
+  const deals = [];
+  let firstErr = null;
+  settled.forEach(r => {
+    if (r.status === "fulfilled") deals.push(...r.value);
+    else if (!firstErr) firstErr = r.reason;
+  });
+  const final = finalizeDeals(deals);
+  if (final.length > 0) return final;
+  throw firstErr || new ApiError(502, "Google-haku ei palauttanut tarjouksia");
+}
+
+// ---------- 2) Tavily-haku + tekstistä poiminta ----------
+
+async function tavilySearch(apiKey, query) {
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 12000);
+  const timer = setTimeout(() => ac.abort(), 14000);
   try {
     const res = await fetch(TAVILY_URL, {
       method: "POST",
       headers: { "content-type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        query, search_depth: "basic", max_results: 10, include_raw_content: true,
-        ...(domains && domains.length ? { include_domains: domains } : {})
+        query,
+        search_depth: "advanced",
+        max_results: 6,
+        include_raw_content: true
       }),
-      signal: ac.signal
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      const msg = String(err?.detail?.error || err?.error || res.statusText || "");
-      const e = new ApiError(res.status, msg);
-      e.tavily = true;
-      throw e;
-    }
-    const data = await res.json();
-    return Array.isArray(data?.results) ? data.results : [];
-  } catch (e) {
-    if (e instanceof ApiError) throw e;
-    const err = new ApiError(502, e?.name === "AbortError" ? "haku vastasi liian hitaasti" : "yhteyttä ei saatu");
-    err.tavily = true;
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// Tavily Extract: palauttaa { url: teksti }
-async function tavilyExtract(apiKey, urls) {
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 20000);
-  try {
-    const res = await fetch(TAVILY_URL.replace("/search", "/extract"), {
-      method: "POST",
-      headers: { "content-type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ urls, extract_depth: "advanced", format: "text" }),
       signal: ac.signal
     });
     if (!res.ok) {
@@ -158,12 +176,10 @@ async function tavilyExtract(apiKey, urls) {
       throw e;
     }
     const data = await res.json();
-    const out = {};
-    (Array.isArray(data?.results) ? data.results : []).forEach(r => { if (r?.url) out[normUrl(r.url)] = clean(r.raw_content || r.content); });
-    return out;
+    return Array.isArray(data?.results) ? data.results : [];
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    const err = new ApiError(502, e?.name === "AbortError" ? "luku vastasi liian hitaasti" : "yhteyttä ei saatu");
+    const err = new ApiError(502, e?.name === "AbortError" ? "haku aikakatkaistiin" : "yhteysvirhe");
     err.tavily = true;
     throw err;
   } finally {
@@ -171,38 +187,40 @@ async function tavilyExtract(apiKey, urls) {
   }
 }
 
-const describeTavily = e => {
-  if (e.status === 401 || e.status === 403) return "Tavily-avain ei kelpaa";
-  if (e.status === 429 || e.status === 432 || e.status === 433) return "Tavilyn kuukausikiintiö on täynnä";
-  return `Tavily-haku epäonnistui (${e.status}: ${e.message})`.slice(0, 140);
-};
-
-// Hinta (esim. "9,90 €/kg") hyväksytään vain, jos sen numero esiintyy haetussa tekstissä;
-// tuotteen nimestä vähintään yhden pitkän sanan pitää löytyä.
+// Varmistaa, että hinta ja tuotteen avainsana löytyvät lähdetekstistä (huomioi myös "5 €" vs "5,00 €")
 function supportedByText(deal, hay) {
   const text = hay.toLowerCase();
-  const num = (String(deal.price).match(/\d+(?:[.,]\d+)?/) || [])[0];
-  if (!num) return false;
-  const variants = [num, num.replace(",", "."), num.replace(".", ",")];
-  if (!variants.some(v => text.includes(v))) return false;
-  const words = String(deal.name).toLowerCase().split(/[^a-zäöå0-9]+/).filter(w => w.length >= 4);
-  return words.length === 0 ? false : words.some(w => text.includes(w.slice(0, Math.max(4, w.length - 2))));
+  const m = String(deal.price).match(/(\d+)(?:[.,](\d+))?/);
+  if (!m) return false;
+  const whole = m[1], dec = m[2];
+  const priceVariants = dec
+    ? [`${whole},${dec}`, `${whole}.${dec}`, ...(dec === "00" ? [`${whole} €`, `${whole}€`, `${whole},00`, `${whole}:-`, `${whole},-`] : [])]
+    : [`${whole} €`, `${whole}€`, `${whole},00`, `${whole}.00`, `${whole},-`];
+
+  if (!priceVariants.some(v => text.includes(v))) return false;
+
+  const words = String(deal.name)
+    .toLowerCase()
+    .split(/[^a-zäöå0-9]+/)
+    .filter(w => w.length >= 4);
+  if (words.length === 0) return false;
+  return words.some(w => text.includes(w.slice(0, Math.max(4, w.length - 2))));
 }
 
-const authLike = e => e && (e.status === 401 || e.status === 403 || e.status === 429 || e.status === 432 || e.status === 433);
-
-// Yhden kaupan tekstistä tarjoukset tekoälyllä. Ensin JSON-tilassa; jos tulos on tyhjä vaikka tekstiä on paljon, toinen yritys ilman JSON-tilaa.
 async function extractStoreDeals(keys, store, text, cats, today) {
-  const prompt = `Tänään on ${today}. Alla on kaupan "${store}" tarjoussivujen tekstiä.
-Poimi tekstistä ruokatarjouksia. Säännöt:
-1. Käytä VAIN tekstissä näkyviä tarjouksia. Älä keksi tuotteita äläkä arvaa hintoja. Jos hintaa ei näy, jätä tuote pois.
-2. Hinta kirjoitetaan täsmälleen niin kuin se tekstissä näkyy (esim. "7,99 €/kg" tai "5,19 €/kpl"); jos tekstissä on vain numero ja yksikkö, käytä niitä.
-3. Poimi MAHDOLLISIMMAN MONTA tarjousta, enintään 10. Painota kala- ja lihatarjouksia (lohi, kirjolohi, siika, naudanliha, possu, broileri, jauheliha, makkarat): vähintään puolet, jos niitä on tarjolla, ja ne ensin. Loput ovat muita ruokatarjouksia (maitotuotteet, vihannekset, hedelmät, kuivat tuotteet).
-4. "store" on TÄSMÄLLEEN: ${store}
+  const prompt = `Tänään on ${today}. Alla on hakutuloksia kaupan "${store}" tarjouksista.
+Poimi tekstistä voimassa olevia ruokatarjouksia. Säännöt:
+1. Poimi VAIN tekstissä mainitut tuotteet ja niiden täsmälliset hinnat (esim. "9,90 €/kg", "2,99 €"). Älä keksi tai arvaa yhtään hintaa.
+2. Ohita muiden kaupunkien (esim. Oulu, Turku, Tampere) myymäläkohtaiset tulokset.
+3. Poimi enintään 10 parasta ruokatarjousta. Painota kalaa ja lihaa ensin.
+4. "store" on TÄSMÄLLEEN "${store}".
 
-Vastaa PELKÄLLÄ JSON-taulukolla, ei muuta tekstiä. Kentät: "cat" (lyhyt otsikko emojilla, esim. "🐟 Kala"), "name" (tuote), "price", "store", "mainCat" (yksi näistä: ${cats}).
+Vastaa PELKÄLLÄ JSON-taulukolla:
+[{"cat": "🥩 Liha", "name": "Tuote", "price": "Hinta", "store": "${store}", "mainCat": "yksi näistä: ${cats}"}]
 
+LÄHDETEKSTI:
 ${text}`;
+
   const ask = async jsonMode => {
     const { data } = await callGemini(keys, {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -211,83 +229,66 @@ ${text}`;
     return parseDeals(data);
   };
   let list = await ask(true);
-  if (list.length === 0 && text.length > 300) list = await ask(false);   // toinen yritys ilman JSON-tilaa
+  if (list.length === 0 && text.length > 250) list = await ask(false);
   return list.map(d => ({ ...d, store }));
 }
 
+const authLike = e => e && [401, 403, 429, 432, 433].includes(e.status);
+
+const describeTavily = e => {
+  if (e.status === 401 || e.status === 403) return "Tavily-avain ei kelpaa";
+  if ([429, 432, 433].includes(e.status)) return "Tavilyn kuukausikiintiö on täynnä";
+  return `Tavily-haku epäonnistui (${e.status}: ${e.message})`.slice(0, 140);
+};
+
 async function dealsViaTavily(keys, cats, today) {
   const diag = [];
-  const fail = (status, msg) => { const e = new ApiError(status, msg); e.detail = diag.join("; ").slice(0, 400); return e; };
 
-  // 1) Tarjouslehtisivut suoraan + yksi yhdistetty haku, rinnakkain
-  const allPages = STORE_SOURCES.flatMap(s => s.pages);
-  const [extracted, searchResults] = await Promise.all([
-    tavilyExtract(keys.tavily, allPages).catch(e => {
-      if (authLike(e)) throw e;
-      diag.push(`luku: ${e.status} ${e.message}`);
-      return {};
-    }),
-    (async () => {
-      try {
-        let r = await tavilySearch(keys.tavily, COMBINED_QUERY, SEARCH_DOMAINS);
-        if (r.length === 0) r = await tavilySearch(keys.tavily, COMBINED_QUERY, null);
-        return r;
-      } catch (e) {
-        if (authLike(e)) throw e;
-        diag.push(`haku: ${e.status} ${e.message}`);
-        return [];
-      }
-    })()
-  ]);
-
-  // 2) Teksti kaupoittain: omat sivut + hakutulokset, jotka tunnistetaan osoitteesta (muut osoitteet hylätään)
-  const parts = new Map(STORE_SOURCES.map(s => [s.store, []]));
-  const addResults = (list, restrictTo) => list.forEach(x => {
-    const src = STORE_SOURCES.find(s => (!restrictTo || s.store === restrictTo) && s.hint.test(String(x.url || "")));
-    if (src) parts.get(src.store).push(`LÄHDE: ${x.url}\n${clean(x.raw_content || x.content).slice(0, SEARCH_CHARS)}`);
-  });
-  STORE_SOURCES.forEach(src => src.pages.forEach(u => {
-    const t = extracted[normUrl(u)];
-    if (t) parts.get(src.store).unshift(`LÄHDE: ${u}\n${t.slice(0, LEAFLET_CHARS)}`);
-  }));
-  addResults(searchResults);
-  const contentLen = store => parts.get(store).join("\n").split("\n").filter(l => !/^LÄHDE:/.test(l)).join(" ").length;
-
-  // 3) Kauppa, jolta tekstiä on liian vähän: kohdennettu lisähaku
-  await Promise.all(STORE_SOURCES.filter(src => contentLen(src.store) < MIN_STORE_CHARS).map(async src => {
-    try { addResults(await tavilySearch(keys.tavily, src.query, src.domains), src.store); }
-    catch (e) { if (authLike(e)) throw e; diag.push(`lisähaku ${src.store}: ${e.status} ${e.message}`); }
-  }));
-
-  // 4) Tarjousten poiminta kaupoittain (pienemmät, luotettavammat kutsut); hinnan pitää löytyä juuri tämän kaupan tekstistä
-  const summary = [];
-  const perStore = await Promise.all(STORE_SOURCES.map(async src => {
-    const text = parts.get(src.store).join("\n---\n").slice(0, LEAFLET_CHARS + SEARCH_CHARS * 3);
-    const chars = contentLen(src.store);
-    if (chars < 150) { summary.push(`${src.store.split(" (")[0]}: ei lähdetekstiä`); return []; }
+  const storeTexts = await Promise.all(STORE_CONFIGS.map(async cfg => {
     try {
-      const proposed = await extractStoreDeals(keys, src.store, text, cats, today);
-      const verified = proposed.filter(d => supportedByText(d, text.toLowerCase()));
-      summary.push(`${src.store.split(" (")[0]}: ${chars} merk., ehdotti ${proposed.length}, vahvistui ${verified.length}`);
+      const results = await tavilySearch(keys.tavily, cfg.query);
+      const relevant = results.filter(r => {
+        const hay = `${r.url || ""} ${r.title || ""} ${r.content || ""}`;
+        if (/(oulu|turku|tampere|jyväskylä|kuopio|lahti|pori|rovaniemi|seinäjoki|lappeenranta)/i.test(r.url || "")) return false;
+        return cfg.urlHint.test(r.url || "") || cfg.matchText.test(hay);
+      });
+      const chunks = (relevant.length > 0 ? relevant : results.slice(0, 2)).map(r =>
+        `OTSIKKO: ${clean(r.title)}\nOSOITE: ${r.url}\n${clean(r.raw_content || r.content).slice(0, 4500)}`
+      );
+      return { cfg, text: chunks.join("\n---\n").slice(0, 16000) };
+    } catch (e) {
+      if (authLike(e)) throw e;
+      diag.push(`${cfg.store}: haku ${e.status}`);
+      return { cfg, text: "" };
+    }
+  }));
+
+  const perStore = await Promise.all(storeTexts.map(async ({ cfg, text }) => {
+    if (text.length < 100) {
+      diag.push(`${cfg.store.split(" (")[0]}: ei tekstiä`);
+      return [];
+    }
+    try {
+      const proposed = await extractStoreDeals(keys, cfg.store, text, cats, today);
+      const verified = proposed.filter(d => supportedByText(d, text));
+      diag.push(`${cfg.store.split(" (")[0]}: ${verified.length}/${proposed.length} ok`);
       return verified;
     } catch (e) {
-      if (!(e instanceof ApiError)) throw e;
-      diag.push(`poiminta ${src.store}: ${e.status} ${e.message}`);
-      summary.push(`${src.store.split(" (")[0]}: virhe ${e.status}`);
+      diag.push(`${cfg.store.split(" (")[0]}: AI-virhe ${e.status || ""}`);
       return [];
     }
   }));
-  diag.push(...summary);
 
   const kept = finalizeDeals(perStore.flat());
   if (kept.length === 0) {
-    if (summary.every(x => /ei lähdetekstiä/.test(x))) throw fail(502, "Hakutuloksista ei löytynyt tarjoussivujen sisältöä – yritä myöhemmin uudelleen");
-    throw fail(502, `Hakutuloksista ei löytynyt varmistettavia tarjouksia (${summary.join("; ")}) – yritä myöhemmin uudelleen`);
+    const err = new ApiError(502, `Varmistettuja tarjouksia ei saatu (${diag.join(", ")})`);
+    err.detail = diag.join("; ");
+    throw err;
   }
   return kept;
 }
 
-const NO_SEARCH_MSG = "Tarjoushaku tarvitsee verkkohaun, jota Googlen ilmainen avain ei nykyisille malleille tarjoa. Lisää ilmainen Tavily-avain (tavily.com, ei korttia): ⚙️-ikkunaan tai Verceliin nimellä TAVILY_API_KEY";
+const NO_SEARCH_MSG = "Tarjoushaku vaatii joko Google-hakua tukevan Gemini-avaimen tai ilmaisen Tavily-avaimen (tavily.com → ⚙️-asetukset tai TAVILY_API_KEY).";
 
 module.exports = createHandler(async (keys, body) => {
   const cats = strList(body.categories, 40).join(", ");
@@ -295,50 +296,26 @@ module.exports = createHandler(async (keys, body) => {
     weekday: "long", day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Helsinki"
   });
 
-  const prompt = `Tänään on ${today}. Etsi Google-haulla tämän viikon voimassa olevia ruokatarjouksia VAIN näistä neljästä Vantaan myymälästä:
-1. K-Citymarket Tammisto (Tammisto, Vantaa)
-2. K-Citymarket Jumbo (Pakkala, Vantaanportinkatu 3, Vantaa)
-3. Prisma Jumbo (Pakkala, Vantaanportinkatu 3, Vantaa)
-4. Lidl Tammisto (Tammisto, Vantaa; Lidlin viikkotarjoukset lidl.fi ovat samat kaikissa myymälöissä)
-Hyviä lähteitä: k-ruoka.fi/kauppa/k-citymarket-vantaa-tammisto/tarjoukset, k-ruoka.fi/kauppa/k-citymarket-vantaa-jumbo/tarjoukset, s-kaupat.fi/myymala/prisma-jumbo, lidl.fi viikkomainos.
-TÄRKEÄÄ: Käytä vain näiden myymälöiden omia tarjouksia. ÄLÄ käytä muiden paikkakuntien (esim. Oulu, Tampere, Turku) tai muiden Vantaan tai pääkaupunkiseudun myymälöiden tarjouksia äläkä ketjujen yleisiä valtakunnallisia tarjouksia (Lidlia lukuun ottamatta). Jos jonkin myymälän tarjouksia ei löydy, jätä se pois äläkä täytä muilta paikkakunnilta. "store"-kenttään kirjoitetaan TÄSMÄLLEEN myymälän nimi yllä olevasta listasta.
-
-Etsi MAHDOLLISIMMAN MONTA tarjousta: enintään 10 tarjousta PER KAUPPA (yhteensä enintään 40). Jos kaupasta löytyy vähemmän, anna kaikki löytyneet äläkä keksi lisää. Painota erityisesti kala- ja lihatarjouksia (lohi, kirjolohi, siika, naudanliha, possu, broileri, jauheliha, makkarat): vähintään puolet kunkin kaupan tarjouksista olkoon kalaa tai lihaa (jos niitä on tarjolla), ja listaa ne ensin. Loput ovat muita ruokatarjouksia (maitotuotteet, vihannekset, hedelmät, kuivat tuotteet).
-
-Vastaa PELKÄLLÄ JSON-taulukolla, ei muuta tekstiä eikä lähdeviitteitä. Jokaisella alkiolla kentät:
-"cat" (lyhyt otsikko emojilla, esim. "🐟 Kala"), "name" (tuote), "price" (esim. "12,90 €/kg"), "store" (kaupan nimi), "mainCat" (yksi näistä: ${cats}).`;
-
-  // 1) Geminin Google-haku. Jos haku on äskettäin kaatunut (esto), ohitetaan se turhan odotuksen välttämiseksi.
   let groundedErr = null;
-  if (keys.gemini) {
-    if (isSearchBlocked()) {
-      groundedErr = new ApiError(429, "Google-haku ohitettu (äskettäinen virhe)");
-    } else {
-      try {
-        const deals = finalizeDeals(await callWithSearchFallback(keys, [{ role: "user", parts: [{ text: prompt }] }], parseDeals, 0.3, true));
-        if (deals.length > 0) return { deals };
-        groundedErr = new ApiError(502, "Google-haku ei palauttanut tarjouksia");
-      } catch (e) {
-        if (!(e instanceof ApiError)) throw e;
-        console.error("refresh-deals grounded", e.status, e.message);
-        groundedErr = e;
-      }
+  if (keys.gemini && !isSearchBlocked()) {
+    try {
+      const deals = await fetchAllGrounded(keys, cats, today);
+      if (deals.length >= 6 || !keys.tavily) return { deals };
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      groundedErr = e;
     }
   }
 
-  // 2) Varakeino: Tavily-haku + tavallinen Gemini-kutsu ilman tools-kenttää
-  let tavilyErr = null;
   if (keys.tavily) {
     try {
       return { deals: await dealsViaTavily(keys, cats, today) };
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
-      console.error("refresh-deals tavily", e.status, e.message);
-      tavilyErr = e.tavily ? new ApiError(e.status === 429 ? 429 : 502, describeTavily(e)) : e;
+      throw e.tavily ? new ApiError(e.status === 429 ? 429 : 502, describeTavily(e)) : e;
     }
   }
 
-  if (tavilyErr) throw tavilyErr;
-  const keyProblem = groundedErr && (/api key|API_KEY/i.test(groundedErr.message || "") || groundedErr.status === 401 || groundedErr.status === 403);
-  throw keyProblem ? groundedErr : new ApiError(503, NO_SEARCH_MSG);
+  const keyProblem = groundedErr && (/api key|API_KEY/i.test(groundedErr.message || "") || [401, 403].includes(groundedErr.status));
+  throw keyProblem ? groundedErr : (groundedErr || new ApiError(503, NO_SEARCH_MSG));
 });
