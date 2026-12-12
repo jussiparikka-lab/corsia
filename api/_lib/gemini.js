@@ -232,7 +232,7 @@ async function callGeminiProvider(key, payload, ctx = {}) {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify(geminiPayloadFor(payload, model, useThinking))
-        }, ctx, wantGround ? 24000 : 35000);
+        }, ctx, wantGround ? 30000 : 35000);
         if (!(useThinking && res.status === 400 && geminiThinkingConfig(model))) break;
         preErr = await res.json().catch(() => ({}));
         if (!/think/i.test(String(preErr?.error?.message || ""))) break; // muu 400-virhe: ei yritetä uudelleen
@@ -256,7 +256,7 @@ async function callGeminiProvider(key, payload, ctx = {}) {
     attempts.push(`${model} ${res.status}`);
     if (res.status === 429) quotas.push(classifyQuota(err, last.msg, res.headers));
     if (res.status !== 404 && !firstOther) firstOther = last;
-    if (wantGround && res.status !== 404) break; // hakukiintiö/-tuki on yhteinen mallien kesken: vain puuttuva malli (404) vaihdetaan
+    if (wantGround && (res.status === 401 || res.status === 403)) break; // kokeillaan myös varahakumallia (esim. 2.0-flash), jos 2.5-flash osuu RPM-rajaan
     if (!RETRYABLE.includes(res.status)) break; // esim. väärä avain tai ei-tuettu työkalu
     if (workingModel.gemini === model) workingModel.gemini = null;
   }
