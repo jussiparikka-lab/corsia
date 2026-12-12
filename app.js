@@ -244,15 +244,16 @@ document.addEventListener("contextmenu", e => {                 // estää pitk�
 });
 
 const DAILY_DEALS = [
-  { id: "d1", cat: "🎉 Avajaistarjoukset (Vantaa)", name: "Uusi Pesula: Harjaton Tehopesu + Vaha", price: "14,90 € (-50%)", store: "Neste K Tammisto", mainCat: "Muut" },
-  { id: "d2", cat: "🎉 Avajaistarjoukset (Vantaa)", name: "Naudan ulkofileepala", price: "9,90 €/kg", store: "K-Citymarket Tammisto", mainCat: "Liha" },
-  { id: "d3", cat: "🐟 Kala & Merenelävät", name: "Norjan lohifilee (tuore C-leikkuu)", price: "12,90 €/kg (norm. 18,90€)", store: "K-Citymarket Tammisto", mainCat: "Liha" },
-  { id: "d4", cat: "🐟 Kala & Merenelävät", name: "Lämminsavustettu kirjolohipala", price: "16,90 €/kg", store: "Prisma Jumbo", mainCat: "Liha" },
-  { id: "d5", cat: "🥩 Liha & Siipikarja", name: "Naudan sisäpaisti (A-luokka)", price: "11,90 €/kg (-35%)", store: "K-Citymarket Tammisto", mainCat: "Liha" },
-  { id: "d6", cat: "🥩 Liha & Siipikarja", name: "Kariniemen Kananpojan fileesuikaleet 400g", price: "2,99 €/pkt (norm. 4,29€)", store: "Prisma Jumbo", mainCat: "Liha" },
-  { id: "d7", cat: "🛒 K-Citymarket Jumbo - Päivän Tärppi", name: "Fiskars Hard Face -paistokasari 28cm", price: "39,90 € Plussalla (norm. 79,90€)", store: "K-Citymarket Jumbo", mainCat: "Muut" },
-  { id: "d8", cat: "🍕 Lidlin Teemaviikko", name: "Vitasia Sushilajitelma 400g", price: "4,99 €", store: "Lidl Tammisto", mainCat: "Einekset" },
-  { id: "d9", cat: "🚗 Autopesutarjoukset", name: "Tehopesu automaatista PESU24", price: "14,90 € (norm. 29,90€)", store: "Neste K Tammisto", mainCat: "Muut" }
+  { id: "d1", cat: "🐟 Kalatärppi", name: "Norjan lohifilee (tuore C-leikkuu)", price: "12,90 €/kg", store: "K-Citymarket Tammisto", mainCat: "Liha" },
+  { id: "d2", cat: "☕ Kahvitärppi", name: "Juhla Mokka kahvi 400–500 g (Plussa)", price: "2 pkt 7,90 €", store: "K-Citymarket Tammisto", mainCat: "Kuivat" },
+  { id: "d3", cat: "🥩 Lihatärppi", name: "Naudan ulkofileepala", price: "11,90 €/kg", store: "K-Citymarket Tammisto", mainCat: "Liha" },
+  { id: "d4", cat: "🐟 Kalatärppi", name: "Tuore kirjolohifilee (erä)", price: "11,90 €/kg Plussa", store: "K-Citymarket Jumbo", mainCat: "Liha" },
+  { id: "d5", cat: "☕ Kahvitärppi", name: "Paulig Presidentti kahvi 500 g", price: "4,49 €/pkt Plussa", store: "K-Citymarket Jumbo", mainCat: "Kuivat" },
+  { id: "d6", cat: "🐟 Kalatärppi", name: "Lämminsavustettu kirjolohipala", price: "16,90 €/kg", store: "Prisma Jumbo", mainCat: "Liha" },
+  { id: "d7", cat: "☕ Kahvitärppi", name: "Kulta Katriina suodatinkahvi 500 g", price: "3,95 €/pkt", store: "Prisma Jumbo", mainCat: "Kuivat" },
+  { id: "d8", cat: "🥩 Lihatärppi", name: "Kariniemen Kananpojan fileesuikaleet 400 g", price: "2,99 €/pkt", store: "Prisma Jumbo", mainCat: "Liha" },
+  { id: "d9", cat: "🐟 Kalatärppi", name: "Tuore Norjan lohifilee 600 g", price: "7,99 €/pkt (13,32 €/kg)", store: "Lidl Tammisto", mainCat: "Liha" },
+  { id: "d10", cat: "☕ Kahvitärppi", name: "Bellarom Gold suodatinkahvi 500 g", price: "3,49 €/pkt Lidl Plus", store: "Lidl Tammisto", mainCat: "Kuivat" }
 ];
 
 const CATEGORY_THEMES = {
@@ -995,7 +996,51 @@ window.addNewProductFromInput = function() {
   render();
 };
 
-// ---------- Tarjoukset ----------
+// ---------- Tarjoukset (4 Tammiston/Jumbon kauppaa, kala- & kahvipainotus + kuvakaappausluku) ----------
+const DEAL_TARGET_STORES = [
+  "K-Citymarket Tammisto",
+  "K-Citymarket Jumbo",
+  "Prisma Jumbo",
+  "Lidl Tammisto"
+];
+
+let dealsUi = {
+  filterCat: "all",       // "all" | "fish" | "coffee" | "meat"
+  filterStore: "all",     // "all" | kaupan nimi
+  loading: false,
+  loadingStore: null,     // null = kaikki 4 kauppaa, tai yhden kaupan nimi
+  scanTargetStore: ""     // kauppa, johon kuvakaappaus kohdistetaan ("" = tunnista automaattisesti)
+};
+
+function canonicalDealStoreName(raw) {
+  const t = String(raw || "").toLowerCase();
+  if (/citymarket|cittari/.test(t)) {
+    if (/tammisto/.test(t)) return "K-Citymarket Tammisto";
+    if (/jumbo|pakkala/.test(t)) return "K-Citymarket Jumbo";
+  }
+  if (/prisma/.test(t) && /jumbo|pakkala|vantaa/.test(t)) return "Prisma Jumbo";
+  if (/lidl/.test(t)) return "Lidl Tammisto";
+  return String(raw || "Muut tarjoukset").trim();
+}
+
+function isDealFish(d) {
+  return /(kala|lohi|kirjolohi|merilohi|siika|silakka|muikku|kuha|ahven|taimen|turska|seiti|tonnikala|katkarap|rapu|äyriäi|mäti|graavi|kalapuik|🐟)/i.test(`${d?.name || ""} ${d?.cat || ""}`);
+}
+
+function isDealCoffee(d) {
+  return /(kahvi|juhla\s*mokka|presidentti|kultakatriina|kulta\s*katriina|paulig|löfbergs|lofbergs|costa\s*rica|saludo|arvid\s*nordquist|bellarom|nescafe|espresso|☕)/i.test(`${d?.name || ""} ${d?.cat || ""}`);
+}
+
+function isDealMeat(d) {
+  return !isDealFish(d) && (d?.mainCat === "Liha" || /(liha|nauta|naudan|possu|porsa|sian|broileri|kana|kalkkuna|pihvi|filee|paisti|ribsi|makkara|nakki|kinkku|pekoni|jauheliha|🥩|🍗)/i.test(`${d?.name || ""} ${d?.cat || ""}`));
+}
+
+window.setDealsFilter = function(kind, val) {
+  if (kind === "cat") dealsUi.filterCat = val || "all";
+  else if (kind === "store") dealsUi.filterStore = val || "all";
+  render();
+};
+
 window.toggleDealPicked = function(dealId) {
   const deal = appState.deals.find(d => d.id === dealId);
   if (!deal) return;
@@ -1005,37 +1050,177 @@ window.toggleDealPicked = function(dealId) {
     appState.items[existingIdx].active = !appState.items[existingIdx].active;
     appState.items[existingIdx].done = false;
   } else {
-    appState.items.push({ name: deal.name, cat: deal.mainCat || "Muut", active: true, done: false, qty: 1 });
+    const inferredCat = isDealCoffee(deal)
+      ? "Kuivat"
+      : (normalizeCategory(deal.mainCat) || categorizeProductName(deal.name));
+    appState.items.push({ name: deal.name, cat: inferredCat || "Muut", active: true, done: false, qty: 1 });
   }
   pushToCloud();
   render();
 };
 
-window.refreshDealsWithGemini = async function() {
-  const btn = document.getElementById("btn-refresh-deals");
-  if (btn) { btn.innerText = "⏳ Haetaan tuoreita..."; btn.disabled = true; }
+function mergeFetchedDeals(existingDeals, incomingDeals, targetStore) {
+  const normIncoming = incomingDeals.map((d, i) => ({
+    id: "ai_" + Date.now() + "_" + i,
+    cat: d.cat || "🔥 Tärppi",
+    name: String(d.name),
+    price: String(d.price || ""),
+    store: canonicalDealStoreName(d.store || targetStore),
+    mainCat: isDealCoffee(d) ? "Kuivat" : (normalizeCategory(d.mainCat) || categorizeProductName(d.name))
+  }));
+
+  if (targetStore) {
+    const canonTarget = canonicalDealStoreName(targetStore);
+    const others = (existingDeals || []).filter(d => canonicalDealStoreName(d.store) !== canonTarget);
+    return [...others, ...normIncoming];
+  }
+
+  // Kun päivitetään kaikki 4 kauppaa: korvataan ne kaupat, joille saatiin uusia osumia,
+  // mutta pidetään aiemmat tarjoukset niistä kaupoista, jotka jäivät verkkovirheen takia nollille (ei menetetä dataa).
+  const incomingByStore = new Map();
+  normIncoming.forEach(d => {
+    if (!incomingByStore.has(d.store)) incomingByStore.set(d.store, []);
+    incomingByStore.get(d.store).push(d);
+  });
+
+  const merged = [];
+  DEAL_TARGET_STORES.forEach(st => {
+    const fresh = incomingByStore.get(st) || [];
+    if (fresh.length > 0) {
+      merged.push(...fresh);
+    } else {
+      const prev = (existingDeals || [])
+        .map(d => ({ ...d, store: canonicalDealStoreName(d.store) }))
+        .filter(d => d.store === st);
+      merged.push(...prev);
+    }
+  });
+  return merged;
+}
+
+window.refreshDealsWithGemini = async function(singleStore = null) {
+  if (dealsUi.loading) return;
+  dealsUi.loading = true;
+  dealsUi.loadingStore = singleStore || null;
+  render();
 
   try {
-    const data = await postApi("/api/refresh-deals", { categories: Object.keys(CATEGORY_THEMES) });
-    const deals = (Array.isArray(data.deals) ? data.deals : []).filter(d => d && d.name);
-    if (deals.length === 0) throw new Error("Tarjouksia ei löytynyt – yritä myöhemmin uudelleen");
-    appState.deals = deals.slice(0, 40).map((d, i) => ({
-      id: "ai" + Date.now() + i,
+    if (!singleStore) {
+      // Haetaan kaikki 4 myymälää RINNNAKKAIN omina palvelinkutsuinaan!
+      // Näin jokainen kauppa (Prisma Jumbo, CM Jumbo, CM Tammisto, Lidl Tammisto) saa täyden oman hakuaikansa ja Gemini-kiintiönsä,
+      // eikä CM Tammisto voi "syödä" muiden kauppojen tilaa.
+      const settled = await Promise.allSettled(
+        DEAL_TARGET_STORES.map(storeName =>
+          postApi("/api/refresh-deals", { categories: Object.keys(CATEGORY_THEMES), store: storeName })
+        )
+      );
+      const collected = [];
+      const okStores = [];
+      let firstErr = null;
+
+      settled.forEach((r, idx) => {
+        const st = DEAL_TARGET_STORES[idx];
+        if (r.status === "fulfilled") {
+          const list = (Array.isArray(r.value?.deals) ? r.value.deals : []).filter(d => d && d.name);
+          if (list.length > 0) {
+            collected.push(...list.map(d => ({ ...d, store: st })));
+            okStores.push(`${st.replace("K-Citymarket ", "CM ")} (${list.length})`);
+          }
+        } else if (!firstErr) {
+          firstErr = r.reason;
+        }
+      });
+
+      if (collected.length === 0) {
+        throw firstErr || new Error("Tarjouksia ei saatu haettua – tarkista Gemini/Tavily-avain tai lue kuvakaappaus 📷-napilla");
+      }
+
+      appState.deals = mergeFetchedDeals(appState.deals, collected, null);
+      appState.dealsUpdatedAt = new Date().toLocaleDateString("fi-FI") + " klo " +
+        new Date().toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
+      await pushToCloud();
+      showToast(`✓ Päivitetty ${collected.length} tärppiä: ${okStores.join(", ")}`, "success");
+    } else {
+      // Yhden myymälän täsmäpäivitys
+      const data = await postApi("/api/refresh-deals", {
+        categories: Object.keys(CATEGORY_THEMES),
+        store: singleStore
+      });
+      const list = (Array.isArray(data.deals) ? data.deals : []).filter(d => d && d.name);
+      if (list.length === 0) throw new Error(`Ei löytynyt tarjouksia kaupalle ${singleStore} – kokeile 📷 kuvakaappausta`);
+      appState.deals = mergeFetchedDeals(appState.deals, list, singleStore);
+      appState.dealsUpdatedAt = new Date().toLocaleDateString("fi-FI") + " klo " +
+        new Date().toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
+      await pushToCloud();
+      showToast(`✓ ${singleStore}: haettu ${list.length} tarjousta!`, "success");
+    }
+  } catch (e) {
+    console.warn("Tarjoushaku epäonnistui:", e);
+    showToast(`⚠️ ${e?.message || "Tarjousten haku epäonnistui"}`, "error");
+  } finally {
+    dealsUi.loading = false;
+    dealsUi.loadingStore = null;
+    render();
+  }
+};
+
+window.triggerDealsScreenshot = function(targetStore = "") {
+  if (dealsUi.loading) return;
+  dealsUi.scanTargetStore = targetStore || "";
+  const inp = document.getElementById("deals-file-input");
+  if (inp) {
+    inp.value = "";
+    inp.click();
+  }
+};
+
+window.handleDealsScreenshot = async function(input) {
+  if (!input.files || !input.files[0] || dealsUi.loading) return;
+  const file = input.files[0];
+  input.value = "";
+  const targetStore = dealsUi.scanTargetStore || "";
+
+  dealsUi.loading = true;
+  dealsUi.loadingStore = targetStore || "kuva";
+  render();
+
+  try {
+    const compressed = await compressImageForVision(file, 1400, 0.8);
+    const data = await postApi("/api/refresh-deals", {
+      categories: Object.keys(CATEGORY_THEMES),
+      image: compressed,
+      store: targetStore || undefined
+    });
+    const list = (Array.isArray(data.deals) ? data.deals : []).filter(d => d && d.name);
+    if (list.length === 0) throw new Error("Kuvasta ei tunnistettu tarjouksia");
+
+    // Kuvakaappauksesta tuodut tarjoukset lisätään kyseisen kaupan kärkeen (tai korvataan duplikaatit)
+    const fresh = list.map((d, i) => ({
+      id: "img_" + Date.now() + "_" + i,
       cat: d.cat || "🔥 Tärppi",
       name: String(d.name),
       price: String(d.price || ""),
-      store: String(d.store || ""),
-      mainCat: normalizeCategory(d.mainCat) || categorizeProductName(d.name)
+      store: canonicalDealStoreName(targetStore || d.store),
+      mainCat: isDealCoffee(d) ? "Kuivat" : (normalizeCategory(d.mainCat) || categorizeProductName(d.name))
     }));
+    const existingKeys = new Set(fresh.map(f => `${f.store}|${f.name.toLowerCase()}`));
+    const keptOld = (appState.deals || [])
+      .map(d => ({ ...d, store: canonicalDealStoreName(d.store) }))
+      .filter(d => !existingKeys.has(`${d.store}|${String(d.name || "").toLowerCase()}`));
+
+    appState.deals = [...fresh, ...keptOld];
     appState.dealsUpdatedAt = new Date().toLocaleDateString("fi-FI") + " klo " +
-      new Date().toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
+      new Date().toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" }) + " (kuva)";
     await pushToCloud();
-    render();
-    showToast(`✓ Päivän tärpit päivitetty (${appState.deals.length} tarjousta)`, "success");
+    showToast(`📷 Lisätty ${fresh.length} tärppiä kuvasta (${fresh[0].store})!`, "success");
   } catch (e) {
-    console.warn("Tarjoushaku epäonnistui:", e);
+    console.warn("Tarjouskuvan luku epäonnistui:", e);
+    showToast(`⚠️ ${e?.message || "Tarjouskuvan luku epäonnistui"}`, "error");
+  } finally {
+    dealsUi.loading = false;
+    dealsUi.loadingStore = null;
+    dealsUi.scanTargetStore = "";
     render();
-    showToast(`⚠️ ${e?.message || "Tarjousten haku epäonnistui"}`, "error");
   }
 };
 

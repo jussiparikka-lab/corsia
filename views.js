@@ -384,47 +384,125 @@ function renderStore(storeKey) {
 }
 
 function renderDeals() {
-  // Ryhmitellään tarjoukset kaupoittain, kauppojen alkuperäinen järjestys säilyy.
-  const groups = {};
-  const storeOrder = [];
-  // Vain Tammiston/Pakkalan (Vantaa) myymälät: aiemmin tallennetut kaukaiset tarjoukset piilotetaan
-  const localDeals = appState.deals.filter(d => !d.store || /(tammisto|pakkala|jumbo|vantaa|^lidl)/i.test(d.store));
-  localDeals.forEach(d => {
-    const store = d.store || "Muut tarjoukset";
-    if (!groups[store]) { groups[store] = []; storeOrder.push(store); }
-    groups[store].push(d);
+  const localDeals = (appState.deals || [])
+    .filter(d => !d.store || /(tammisto|pakkala|jumbo|vantaa|^lidl|^prisma)/i.test(d.store))
+    .map(d => ({ ...d, canonStore: canonicalDealStoreName(d.store) }));
+
+  const fishCount = localDeals.filter(isDealFish).length;
+  const coffeeCount = localDeals.filter(isDealCoffee).length;
+  const meatCount = localDeals.filter(isDealMeat).length;
+
+  const filtered = localDeals.filter(d => {
+    if (dealsUi.filterStore !== "all" && d.canonStore !== dealsUi.filterStore) return false;
+    if (dealsUi.filterCat === "fish") return isDealFish(d);
+    if (dealsUi.filterCat === "coffee") return isDealCoffee(d);
+    if (dealsUi.filterCat === "meat") return isDealMeat(d);
+    return true;
   });
 
+  const groups = {};
+  DEAL_TARGET_STORES.forEach(s => { groups[s] = []; });
+  filtered.forEach(d => {
+    const s = groups[d.canonStore] ? d.canonStore : d.canonStore;
+    if (!groups[s]) groups[s] = [];
+    groups[s].push(d);
+  });
+
+  const storesToShow = dealsUi.filterStore === "all"
+    ? DEAL_TARGET_STORES
+    : [dealsUi.filterStore];
+
   let dealsListHtml = "";
-  storeOrder.forEach(store => {
-    dealsListHtml += `<div class="deals-store-header">🏪 ${esc(store)}</div>`;
-    dealsListHtml += groups[store].map(deal => {
-      const isPicked = appState.items.some(i => i.name.toLowerCase() === deal.name.toLowerCase() && i.active && !i.done);
-      return `
-        <div class="live-deal-card">
-          <div style="flex: 1; min-width: 0;">
-            <div style="font-size: 0.9rem; font-weight: 800; color: #1e293b; margin: 1px 0;">${esc(deal.name)}</div>
-            <div style="font-size: 0.78rem; font-weight: 700; color: #16a34a;">${esc(deal.price)}</div>
+  storesToShow.forEach(store => {
+    const items = groups[store] || [];
+    const safeStore = store.replace(/'/g, "\\'");
+    const isStoreLoading = dealsUi.loading && (!dealsUi.loadingStore || dealsUi.loadingStore === store);
+
+    dealsListHtml += `
+      <div class="deals-store-section">
+        <div class="deals-store-bar">
+          <div class="deals-store-title">🏪 ${esc(store)} <span class="deals-store-count">${items.length} kpl</span></div>
+          <div class="deals-store-actions">
+            <button class="deals-mini-btn" onclick="triggerDealsScreenshot('${safeStore}')" ${dealsUi.loading ? "disabled" : ""} title="Lue kuvakaappaus tälle kaupalle (esim. K-Ruoka, S-mobiili, Lidl Plus)">📷 Kuva</button>
+            <button class="deals-mini-btn" onclick="refreshDealsWithGemini('${safeStore}')" ${dealsUi.loading ? "disabled" : ""} title="Päivitä vain tämän kaupan tärpit">${isStoreLoading ? "⏳" : "🔄"} Päivitä</button>
           </div>
-          <button class="btn-pick-deal ${isPicked ? "picked" : ""}" onclick="toggleDealPicked('${esc(deal.id)}')">
-            ${isPicked ? "✓ Listalla" : "+ Ota listalle"}
-          </button>
+        </div>
+    `;
+
+    if (items.length === 0) {
+      dealsListHtml += `
+        <div class="deals-empty-store">
+          ${dealsUi.filterCat !== "all"
+            ? `Ei ${dealsUi.filterCat === "fish" ? "kala" : dealsUi.filterCat === "coffee" ? "kahvi" : "liha"}tarjouksia suodattimessa tälle kaupalle.`
+            : `Ei vielä haettuja tarjouksia. Paina yltä <strong>🔄 Päivitä</strong> tai lue etusovelluksen kuvakaappaus <strong>📷 Kuva</strong> -napilla.`}
         </div>
       `;
-    }).join("");
+    } else {
+      dealsListHtml += items.map(deal => {
+        const isPicked = appState.items.some(i => i.name.toLowerCase() === deal.name.toLowerCase() && i.active && !i.done);
+        const fish = isDealFish(deal);
+        const coffee = isDealCoffee(deal);
+        const tagCls = fish ? "deal-tag-fish" : coffee ? "deal-tag-coffee" : "deal-tag-default";
+        return `
+          <div class="live-deal-card ${fish ? "deal-card-fish" : coffee ? "deal-card-coffee" : ""}">
+            <div style="flex: 1; min-width: 0;">
+              <span class="deal-cat-tag ${tagCls}">${esc(deal.cat || "🔥 Tärppi")}</span>
+              <div style="font-size: 0.9rem; font-weight: 800; color: #1e293b; margin: 2px 0 1px;">${esc(deal.name)}</div>
+              <div style="font-size: 0.8rem; font-weight: 800; color: #16a34a;">${esc(deal.price)}</div>
+            </div>
+            <button class="btn-pick-deal ${isPicked ? "picked" : ""}" onclick="toggleDealPicked('${esc(deal.id)}')">
+              ${isPicked ? "✓ Listalla" : "+ Listalle"}
+            </button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    dealsListHtml += `</div>`;
   });
+
+  const catChips = [
+    ["all", `Kaikki (${localDeals.length})`],
+    ["fish", `🐟 Kala (${fishCount})`],
+    ["coffee", `☕ Kahvi (${coffeeCount})`],
+    ["meat", `🥩 Liha & Kana (${meatCount})`]
+  ];
+
+  const storeChips = [
+    ["all", "Kaikki 4 kauppaa"],
+    ["K-Citymarket Tammisto", "CM Tammisto"],
+    ["K-Citymarket Jumbo", "CM Jumbo"],
+    ["Prisma Jumbo", "Prisma Jumbo"],
+    ["Lidl Tammisto", "Lidl Tammisto"]
+  ];
 
   return `
     <div class="main-content" style="padding-top: 14px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-        <div>
-          <div style="font-size: 1.05rem; font-weight: 800; color: #c2410c;">🔥 Päivän Tärpit</div>
-          <div style="font-size: 0.72rem; color: #64748b;">${esc(appState.dealsUpdatedAt)}</div>
+      <div class="deals-top-hero">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+          <div>
+            <div style="font-size: 1.05rem; font-weight: 900; color: #9a3412;">🔥 Tammiston & Jumbon Tärpit</div>
+            <div style="font-size: 0.72rem; color: #7c2d12; margin-top: 2px;">Päivitetty: ${esc(appState.dealsUpdatedAt)} · Painotus: 🐟 Kala & ☕ Kahvi</div>
+          </div>
         </div>
-        <button id="btn-refresh-deals" onclick="refreshDealsWithGemini()" style="padding: 7px 12px; border-radius: 9px; background: #ea580c; color: white; border: none; font-size: 0.78rem; font-weight: 800; cursor: pointer;">
-          🔄 Hae tuoreet
-        </button>
+        <div style="display: flex; gap: 8px; margin-top: 10px;">
+          <button id="btn-refresh-deals" onclick="refreshDealsWithGemini()" ${dealsUi.loading ? "disabled" : ""} style="flex: 2; padding: 10px 12px; border-radius: 10px; background: #ea580c; color: white; border: none; font-size: 0.82rem; font-weight: 800; cursor: pointer;">
+            ${dealsUi.loading && !dealsUi.loadingStore ? "⏳ Haetaan 4 kauppaa..." : "🔄 Hae kaikki 4 kauppaa"}
+          </button>
+          <button onclick="triggerDealsScreenshot('')" ${dealsUi.loading ? "disabled" : ""} style="flex: 1; padding: 10px 10px; border-radius: 10px; background: #ffffff; color: #9a3412; border: 1.5px solid #fdba74; font-size: 0.8rem; font-weight: 800; cursor: pointer;" title="Lue tarjoukset K-Ruoka / S-mobiili / Lidl Plus -kuvakaappauksesta">
+            📷 Kuvasta
+          </button>
+        </div>
       </div>
+
+      <!-- Kategoria- ja kauppasuodattimet -->
+      <div class="deals-filter-row">
+        ${catChips.map(([id, lbl]) => `<button class="deals-fchip ${dealsUi.filterCat === id ? "deals-fchip-on" : ""}" onclick="setDealsFilter('cat', '${id}')">${esc(lbl)}</button>`).join("")}
+      </div>
+      <div class="deals-filter-row" style="margin-top: -4px; margin-bottom: 10px;">
+        ${storeChips.map(([id, lbl]) => `<button class="deals-schip ${dealsUi.filterStore === id ? "deals-schip-on" : ""}" onclick="setDealsFilter('store', '${id}')">${esc(lbl)}</button>`).join("")}
+      </div>
+
       <div>${dealsListHtml}</div>
     </div>
   `;

@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="corsia-icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
 
-  <link rel="stylesheet" href="style.css?v=29">
+  <link rel="stylesheet" href="style.css?v=30">
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -126,6 +126,9 @@
   <!-- Keittokirjan / reseptin kuvan valinta (Hidden) -->
   <input type="file" id="cookbook-file-input" accept="image/*" capture="environment" style="display: none;" onchange="handleCookbookImage(this)">
 
+  <!-- Tarjouskuvakaappauksen / mainoslehden valinta (Hidden) -->
+  <input type="file" id="deals-file-input" accept="image/*" style="display: none;" onchange="handleDealsScreenshot(this)">
+
   <!-- Ilmoitukset (virheet / onnistumiset) -->
   <div id="app-toast" class="app-toast" role="status" aria-live="polite" style="display: none;"></div>
 
@@ -136,8 +139,8 @@
   </div>
 
   <!-- Skriptit: järjestys on tärkeä (katalogi ensin) -->
-  <script src="catalog.js?v=29"></script>
-  <script src="app.js?v=29"></script>
-  <script src="views.js?v=29"></script>
+  <script src="catalog.js?v=30"></script>
+  <script src="app.js?v=30"></script>
+  <script src="views.js?v=30"></script>
 </body>
 </html>

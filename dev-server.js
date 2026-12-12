@@ -61,8 +61,16 @@ if (process.env.MOCK_GEMINI === "1") {
     let text;
     if (raw.includes("kauppa-apuri")) {
       text = JSON.stringify([{ name: "Maito", cat: "Maitotuotteet", qty: 2 }, { name: "Banaani", cat: "Hedelmät", qty: 1 }]);
-    } else if (raw.includes("ruokatarjouksia")) {
-      text = "Tässä: " + JSON.stringify([{ cat: "🐟 Kala", name: "Testilohi", price: "9,90 €/kg", store: "Prisma Jumbo", mainCat: "Liha" }]);
+    } else if (raw.includes("ruokatarjouksia") || raw.includes("KALATARJOUKSET")) {
+      const st = raw.includes("Prisma Jumbo") ? "Prisma Jumbo"
+        : raw.includes("K-Citymarket Jumbo") ? "K-Citymarket Jumbo"
+        : raw.includes("Lidl Tammisto") ? "Lidl Tammisto"
+        : "K-Citymarket Tammisto";
+      text = JSON.stringify([
+        { cat: "🐟 Kalatärppi", name: "Tuore lohifilee (" + st + ")", price: "11,90 €/kg", store: st, mainCat: "Liha" },
+        { cat: "☕ Kahvitärppi", name: "Juhla Mokka / Suodatinkahvi 500 g", price: "3,95 €/pkt", store: st, mainCat: "Kuivat" },
+        { cat: "🥩 Lihatärppi", name: "Kanan fileesuikaleet 400 g", price: "2,99 €/pkt", store: st, mainCat: "Liha" }
+      ]);
     } else if (raw.includes("viikon ruokalista")) {
       const days = (raw.match(/päivälle tässä järjestyksessä: ([A-Za-z, ]+)\./) || [, "Ma"])[1].split(", ");
       // Päiväkohtaiset keittiöt (🌍 Sekoita keittiöt): "Ma = Thai; Ti = Vietnamilainen"
