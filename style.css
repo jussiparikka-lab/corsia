@@ -486,3 +486,189 @@ body.route-drag-active { cursor: grabbing; user-select: none; -webkit-user-selec
 .fp-nut-protein { background: #dcfce7; border-color: #86efac; color: #166534; }
 .fp-est-note { font-size: 0.64rem; color: #94a3b8; margin-top: 8px; line-height: 1.35; }
 .fp-est-week { font-size: 0.74rem; font-weight: 800; color: #166534; background: #dcfce7; border-radius: 999px; padding: 2px 8px; margin-left: 6px; }
+
+/* Perheen Kilpailutusvahti & Sopimuslaskuri */
+.hero-contracts-btn { margin-left: 4px; padding: 3px 9px; border-radius: 999px; border: none; background: #e0f2fe; color: #0369a1; font-weight: 800; font-size: 0.66rem; cursor: pointer; white-space: nowrap; font-family: inherit; }
+.contracts-bottom-card {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border: 1.5px solid #93c5fd; border-radius: 16px;
+  padding: 12px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer;
+  box-shadow: var(--shadow-sm); margin-top: 10px; transition: transform 0.12s ease;
+}
+.contracts-bottom-card:active { transform: scale(0.985); }
+.contracts-icon-box {
+  width: 42px; height: 42px; background: #ffffff; border-radius: 12px; display: flex; align-items: center;
+  justify-content: center; font-size: 1.4rem; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.15); flex-shrink: 0;
+}
+.contracts-headline { font-size: 0.94rem; font-weight: 800; color: #0369a1; margin-bottom: 2px; }
+.contracts-subline { font-size: 0.72rem; color: #1e40af; line-height: 1.25; }
+
+.contracts-summary-hero {
+  background: linear-gradient(145deg, #0f172a 0%, #1e3a8a 100%); color: #ffffff;
+  border-radius: 16px; padding: 14px; margin-bottom: 14px; box-shadow: var(--shadow-md);
+}
+.contracts-sum-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.contracts-sum-label { font-size: 0.68rem; font-weight: 800; color: #93c5fd; letter-spacing: 0.04em; }
+.contracts-sum-val { font-size: 1.3rem; font-weight: 900; margin-top: 2px; }
+.contracts-sum-val small { font-size: 0.82rem; font-weight: 700; opacity: 0.85; }
+.contracts-sum-year { font-size: 0.76rem; font-weight: 700; color: #bfdbfe; margin-left: 4px; }
+.contracts-add-top-btn {
+  padding: 8px 12px; border-radius: 10px; border: none; background: #38bdf8; color: #0f172a;
+  font-weight: 800; font-size: 0.78rem; cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.contracts-kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.contracts-kpi {
+  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 11px; padding: 8px; text-align: center;
+}
+.contracts-kpi-open { background: rgba(22, 163, 74, 0.35); border-color: #4ade80; }
+.contracts-kpi-soon { background: rgba(234, 179, 8, 0.28); border-color: #fde047; }
+.contracts-kpi-num { display: block; font-size: 1.05rem; font-weight: 900; color: #ffffff; }
+.contracts-kpi-txt { display: block; font-size: 0.66rem; font-weight: 700; color: #cbd5e1; margin-top: 1px; }
+
+.contract-form-card { border-color: #93c5fd; background: #f8fafc; }
+.cf-label { display: block; font-size: 0.72rem; font-weight: 800; color: #475569; margin-bottom: 4px; }
+.cf-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 420px) { .cf-grid-2 { grid-template-columns: 1fr; } }
+
+.tender-calc-card { background: #f8fafc; border-color: #bae6fd; }
+.tc-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tc-preset-chip {
+  padding: 5px 10px; border-radius: 999px; border: 1px solid #cbd5e1; background: #ffffff;
+  color: #334155; font-size: 0.72rem; font-weight: 800; cursor: pointer; font-family: inherit;
+}
+.tc-preset-on { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+.tc-empty { font-size: 0.75rem; color: #64748b; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 10px; }
+.tc-verdict { border-radius: 12px; padding: 10px 12px; border: 1.5px solid; }
+.tc-verdict-open { background: #f0fdf4; border-color: #86efac; color: #14532d; }
+.tc-verdict-wait { background: #fffbeb; border-color: #fde68a; color: #78350f; }
+.tc-verdict-title { font-size: 0.86rem; font-weight: 900; margin-bottom: 6px; }
+.tc-verdict-grid { display: flex; flex-direction: column; gap: 3px; font-size: 0.76rem; }
+.tc-savings { margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 0.78rem; background: #f1f5f9; color: #334155; }
+.tc-savings-pos { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.tc-savings-neg { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+.tc-prefill-btn {
+  width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 9px; border: 1.5px solid #0284c7;
+  background: #ffffff; color: #0284c7; font-weight: 800; font-size: 0.78rem; cursor: pointer; font-family: inherit;
+}
+.tc-close-btn { border: none; background: #e2e8f0; color: #334155; font-weight: 800; font-size: 0.72rem; padding: 4px 9px; border-radius: 8px; cursor: pointer; }
+
+.contracts-filter-bar { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 12px; -webkit-overflow-scrolling: touch; }
+.contracts-filter-chip {
+  flex-shrink: 0; padding: 6px 12px; border-radius: 999px; border: 1.5px solid #cbd5e1;
+  background: #ffffff; color: #475569; font-weight: 800; font-size: 0.76rem; cursor: pointer; font-family: inherit;
+}
+.contracts-filter-on { border-color: #0284c7; background: #e0f2fe; color: #0369a1; }
+
+.contract-card {
+  background: #ffffff; border: 1.5px solid var(--border); border-radius: 14px; padding: 12px;
+  margin-bottom: 10px; box-shadow: var(--shadow-sm);
+}
+.contract-card-open { border-color: #4ade80; box-shadow: 0 2px 8px rgba(22, 163, 74, 0.08); }
+.contract-card-soon { border-color: #facc15; }
+.contract-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.contract-title-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.contract-cat-pill { font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; border: 1px solid; }
+.contract-holder-pill { font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: #334155; }
+.contract-price-main { font-size: 1rem; font-weight: 900; color: #0f172a; white-space: nowrap; }
+.contract-price-main small { font-size: 0.72rem; font-weight: 700; color: #64748b; }
+.contract-name { font-size: 0.96rem; font-weight: 800; color: #0f172a; }
+.contract-provider { font-size: 0.78rem; color: #334155; margin-top: 2px; }
+
+.contract-countdown-box { margin-top: 9px; padding: 8px 10px; border-radius: 10px; border: 1px solid; }
+.contract-cd-open { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+.contract-cd-soon { background: #fefce8; border-color: #fef08a; color: #854d0e; }
+.contract-cd-locked { background: #f8fafc; border-color: #e2e8f0; color: #475569; }
+.contract-cd-badge { font-size: 0.8rem; font-weight: 900; }
+.contract-cd-sub { font-size: 0.72rem; font-weight: 600; margin-top: 2px; opacity: 0.9; }
+
+.contract-notes { margin-top: 8px; font-size: 0.75rem; color: #475569; background: #f8fafc; padding: 6px 9px; border-radius: 8px; line-height: 1.4; }
+.contract-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.contract-btn {
+  padding: 6px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff;
+  color: #334155; font-size: 0.74rem; font-weight: 800; cursor: pointer; font-family: inherit;
+}
+.contract-btn-renew { background: #f0f9ff; border-color: #bae6fd; color: #0369a1; }
+.contract-btn-del { margin-left: auto; border-color: #fecaca; color: #b91c1c; background: #fef2f2; }
+
+/* Suoratoistokaruselli */
+.st-section-card {
+  background: linear-gradient(160deg, #faf5ff 0%, #ffffff 55%);
+  border: 1.5px solid #d8b4fe;
+}
+.st-header-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.st-title { font-size: 0.96rem; font-weight: 900; color: #581c87; }
+.st-subtitle { font-size: 0.72rem; color: #6b21a8; margin-top: 1px; line-height: 1.3; }
+.st-add-btn {
+  padding: 7px 11px; border-radius: 9px; border: none; background: #7c3aed; color: #ffffff;
+  font-weight: 800; font-size: 0.75rem; cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+
+.st-meter-box {
+  background: #ffffff; border: 1px solid #e9d5ff; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;
+}
+.st-meter-nums { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.st-meter-lbl { display: block; font-size: 0.64rem; font-weight: 800; color: #64748b; letter-spacing: 0.03em; }
+.st-meter-active { font-size: 1rem; font-weight: 900; color: #0f172a; }
+.st-meter-saved { font-size: 0.92rem; font-weight: 900; color: #16a34a; }
+.st-progress-bg { width: 100%; height: 8px; background: #dcfce7; border-radius: 999px; overflow: hidden; }
+.st-progress-fill { height: 100%; background: linear-gradient(90deg, #7c3aed, #db2777); border-radius: 999px; transition: width 0.25s ease; }
+.st-meter-foot { font-size: 0.68rem; color: #64748b; margin-top: 5px; font-weight: 600; }
+
+.st-tip-banner { padding: 8px 10px; border-radius: 10px; font-size: 0.74rem; line-height: 1.35; margin-bottom: 10px; }
+.st-tip-good { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+.st-tip-warn { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+
+.st-form-box {
+  background: #ffffff; border: 1.5px solid #c084fc; border-radius: 12px; padding: 12px; margin-bottom: 12px;
+}
+
+.st-filter-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; -webkit-overflow-scrolling: touch; }
+.st-fchip {
+  flex-shrink: 0; padding: 5px 11px; border-radius: 999px; border: 1px solid #d8b4fe;
+  background: #ffffff; color: #6b21a8; font-size: 0.73rem; font-weight: 800; cursor: pointer; font-family: inherit;
+}
+.st-fchip-on { background: #7c3aed; border-color: #7c3aed; color: #ffffff; }
+
+.st-carousel-track {
+  display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 6px;
+  scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
+}
+.st-card {
+  flex: 0 0 268px; max-width: 85%; scroll-snap-align: start;
+  background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 11px;
+  display: flex; flex-direction: column; justify-content: space-between; box-shadow: var(--shadow-sm);
+}
+.st-card-active { border-color: #a855f7; background: #ffffff; }
+.st-card-paused { border-style: dashed; border-color: #cbd5e1; background: #f8fafc; opacity: 0.92; }
+.st-card-urgent { border-color: #ef4444; box-shadow: 0 2px 10px rgba(239, 68, 68, 0.14); }
+
+.st-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.st-brand-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.st-avatar {
+  width: 34px; height: 34px; border-radius: 10px; color: #ffffff; font-weight: 900; font-size: 1rem;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.st-name { font-size: 0.88rem; font-weight: 900; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-plan { font-size: 0.71rem; color: #475569; }
+
+.st-toggle-pill {
+  padding: 5px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; cursor: pointer;
+  border: 1.5px solid; white-space: nowrap; font-family: inherit; flex-shrink: 0;
+}
+.st-toggle-on { background: #dcfce7; border-color: #4ade80; color: #166534; }
+.st-toggle-off { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
+
+.st-bill-bar { margin-top: 8px; padding: 6px 8px; border-radius: 8px; font-size: 0.71rem; font-weight: 800; line-height: 1.3; }
+.st-bill-normal { background: #f5f3ff; color: #5b21b6; }
+.st-bill-warn { background: #fefce8; color: #854d0e; border: 1px solid #fde047; }
+.st-bill-urgent { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.st-bill-paused { background: #f0fdf4; color: #15803d; }
+
+.st-watching { margin-top: 6px; font-size: 0.72rem; color: #334155; background: #f8fafc; padding: 5px 8px; border-radius: 7px; line-height: 1.35; }
+.st-card-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; align-items: center; }
+.st-mini-btn {
+  padding: 5px 8px; border-radius: 7px; border: 1px solid #cbd5e1; background: #ffffff;
+  color: #334155; font-size: 0.7rem; font-weight: 800; cursor: pointer; font-family: inherit;
+}
+.st-mini-solo { background: #f3e8ff; border-color: #c084fc; color: #6b21a8; }
+.st-mini-del { margin-left: auto; border-color: #fecaca; background: #fef2f2; color: #b91c1c; }

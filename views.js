@@ -55,10 +55,11 @@ function renderHome() {
         </div>
       </div>
       <div class="hero-headline">Ostoslista</div>
-      <div class="hero-counter-tag">
+      <div class="hero-counter-tag" style="flex-wrap: wrap;">
         <span>Ostettavaa listalla:</span>
         <span class="hero-counter-val">${totalActive} kpl</span>
         <button class="hero-foodplan-btn" onclick="navigate('foodplan')">🍳 Ruokasuunnittelu</button>
+        <button class="hero-contracts-btn" onclick="navigate('contracts')">📉 Kilpailutus</button>
       </div>
     </div>
 
@@ -121,10 +122,12 @@ function renderHome() {
         <div class="deals-flame-icon">🔥</div>
         <div class="deals-info-box">
           <div class="deals-headline">Päivän Tärpit (Tammisto & Jumbo)</div>
-          <div class="deals-subline">${esc(appState.dealsUpdatedAt)} • Norjan lohi, lihat & autopesu</div>
+          <div class="deals-subline">${esc(appState.dealsUpdatedAt)}${(() => { const p = (appState.deals || []).slice(0, 3).map(d => String(d.name || "").split("(")[0].trim()).filter(Boolean).join(", "); return p ? " • " + esc(p) : ""; })()}</div>
         </div>
         <div class="soffa-arrow-btn" style="color: #ea580c;">›</div>
       </div>
+
+      ${renderHomeContractsCard()}
     </div>
   `;
 
@@ -958,19 +961,28 @@ function renderFoodPlan() {
     </div>` : "";
 
   let recipesHtml = "";
-  if (fp.loading && fp.loadingKind === "search") {
-    const order = Object.keys(FOODPLAN_STAGES).filter(k => k === "recipes" || fp.image); // ilman kuvaa vain reseptihaku
+  if (fp.loading && (fp.loadingKind === "search" || fp.loadingKind === "import_url" || fp.loadingKind === "import_image")) {
+    const order = fp.loadingKind === "import_url"
+      ? ["import_url"]
+      : fp.loadingKind === "import_image"
+        ? ["compress", "import_image"]
+        : ["compress", "identify", "recipes"].filter(k => k === "recipes" || fp.image);
     const cur = order.indexOf(fp.stage);
     const stepsHtml = order.map((k, i) => {
       const state = i < cur ? "done" : i === cur ? "active" : "todo";
       const icon = state === "done" ? "✓" : state === "active" ? `<span class="fp-spinner"></span>` : `${i + 1}`;
       return `<div class="fp-step fp-step-${state}" id="fp-step-${k}"><span class="fp-step-icon">${icon}</span><span>${FOODPLAN_STAGES[k]}</span></div>`;
     }).join("");
+    const headline = fp.loadingKind === "import_url"
+      ? `🔗 Tuodaan ja skaalataan resepti ${effective} hengelle`
+      : fp.loadingKind === "import_image"
+        ? `📖 Luetaan keittokirjan resepti ${effective} hengelle`
+        : `👨‍🍳 Tekoäly suunnittelee reseptejä ${effective} hengelle`;
     recipesHtml = `
       <div class="recipe-card" id="foodplan-loading" style="padding: 16px;">
-        <div style="font-weight: 800; color: #1e293b; font-size: 0.92rem; margin-bottom: 10px;">👨‍🍳 Tekoäly suunnittelee reseptejä ${effective} hengelle</div>
+        <div style="font-weight: 800; color: #1e293b; font-size: 0.92rem; margin-bottom: 10px;">${headline}</div>
         ${stepsHtml}
-        ${(fp.detected.length > 0 || fp.spoken.length > 0) ? `<div style="font-size: 0.74rem; color: #475569; margin-top: 10px;"><strong>Raaka-aineet:</strong> ${esc(allIngredients().join(", "))}</div>` : ""}
+        ${(fp.detected.length > 0 || fp.spoken.length > 0) ? `<div style="font-size: 0.74rem; color: #475569; margin-top: 10px;"><strong>Huomioidaan kaapista:</strong> ${esc(allIngredients().join(", "))}</div>` : ""}
       </div>
     `;
   } else if (fp.error) {
@@ -1030,13 +1042,572 @@ function renderFoodPlan() {
         <div style="margin-top: 14px; font-size: 0.76rem; font-weight: 800; color: #64748b; text-transform: uppercase;">Keittiöt maailmalta (valinnainen)</div>
         <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px;">${worldChipsHtml}</div>
 
-        <button id="btn-find-recipes" onclick="searchFoodPlanRecipes()" ${fp.loading ? "disabled" : ""} style="width: 100%; margin-top: 14px; padding: 12px; border-radius: 10px; border: none; background: #ea580c; color: #ffffff; font-weight: 800; font-size: 0.9rem; cursor: pointer;">
-          ${fp.loading ? `⏳ ${FOODPLAN_STAGES[fp.stage] || "Haetaan reseptejä..."}` : "🔍 Etsi reseptejä"}
+        <button id="btn-find-recipes" onclick="searchFoodPlanRecipes()" ${fp.loading && fp.loadingKind === "search" ? "disabled" : fp.loading ? "disabled" : ""} style="width: 100%; margin-top: 14px; padding: 12px; border-radius: 10px; border: none; background: #ea580c; color: #ffffff; font-weight: 800; font-size: 0.9rem; cursor: pointer;">
+          ${fp.loading && fp.loadingKind === "search" ? `⏳ ${FOODPLAN_STAGES[fp.stage] || "Haetaan reseptejä..."}` : "🔍 Etsi reseptejä"}
         </button>
+      </div>
+
+      <div class="add-widget-card" style="background: #f8fafc; border-color: #cbd5e1;">
+        <div class="add-widget-header" style="margin-bottom: 6px;">
+          <span class="add-widget-title">📖 Tuo oma resepti (${effective} annokselle)</span>
+          <span class="badge-quickadd" style="background: #e0f2fe; color: #0369a1;">Skaalaus</span>
+        </div>
+        <div style="font-size: 0.73rem; color: #64748b; margin-bottom: 10px;">
+          Liitä reseptilinkki netistä tai ota kuva keittokirjan sivusta – Corsia suomentaa, skaalaa määrät ja poimii ostettavat kauppalapulle.
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button id="btn-toggle-import-url" onclick="toggleRecipeUrlBox()" ${fp.loading ? "disabled" : ""} style="flex: 1; padding: 11px 8px; border-radius: 10px; border: 1.5px solid ${fp.importUrlOpen ? "#0284c7" : "#cbd5e1"}; background: ${fp.importUrlOpen ? "#e0f2fe" : "#ffffff"}; font-weight: 800; font-size: 0.82rem; color: ${fp.importUrlOpen ? "#0369a1" : "#1e293b"}; cursor: pointer;">
+            🔗 Tuo linkistä
+          </button>
+          <button id="btn-import-cookbook" onclick="triggerCookbookCamera()" ${fp.loading ? "disabled" : ""} style="flex: 1; padding: 11px 8px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #ffffff; font-weight: 800; font-size: 0.82rem; color: #1e293b; cursor: pointer;">
+            📸 Kuvaa keittokirja
+          </button>
+        </div>
+        ${fp.importUrlOpen ? `
+          <div style="display: flex; gap: 6px; margin-top: 10px;">
+            <input type="url" id="fp-import-url-input" value="${esc(fp.importUrl)}" oninput="setRecipeImportUrl(this.value)" onkeydown="if(event.key==='Enter') importRecipeFromUrl()" placeholder="https://www.k-ruoka.fi/reseptit/..." style="flex: 1; min-width: 0; padding: 9px 10px; border-radius: 9px; border: 1.5px solid #93c5fd; font-size: 0.84rem; font-family: inherit; outline: none; background: #ffffff;">
+            <button id="btn-submit-import-url" onclick="importRecipeFromUrl()" ${fp.loading ? "disabled" : ""} style="padding: 9px 14px; border-radius: 9px; border: none; background: #0284c7; color: #ffffff; font-weight: 800; font-size: 0.82rem; cursor: pointer; white-space: nowrap;">
+              Skaalaa ›
+            </button>
+          </div>
+        ` : ""}
       </div>
 
       ${fp.recipes.length > 0 && !fp.loading ? `<div class="section-headline" style="margin: 14px 4px 8px;">RESEPTIEHDOTUKSET (${fp.recipes.length} kpl)</div>` : ""}
       ${recipesHtml}
+    </div>
+  `;
+}
+
+// ---------- Perheen kilpailutussivu & laskuri ----------
+function renderHomeContractsCard() {
+  const list = Array.isArray(appState.contracts) ? appState.contracts : [];
+  const timings = list.map(c => ({ c, t: getContractTiming(c) })).sort((a, b) => a.t.sortKey - b.t.sortKey);
+  const openNow = timings.filter(x => x.t.canTenderNow).length;
+  const soon = timings.filter(x => x.t.state === "soon").length;
+  const nextUp = timings.find(x => !x.t.canTenderNow);
+  const st = getStreamingStats();
+
+  let subText = "Liittymät, sähkö, vakuutukset & suoratoistot";
+  if (st.urgentTrials.length > 0) {
+    subText = `🔴 Kokeilu päättymässä: ${st.urgentTrials[0].name} · 🎬 ${st.activeCount}/${st.totalCount} päällä`;
+  } else if (openNow > 0) {
+    const names = timings.filter(x => x.t.canTenderNow).slice(0, 2).map(x => x.c.name).join(", ");
+    subText = `🟢 ${openNow} kilpailutettavissa NYT (${names})`;
+  } else if (soon > 0 && nextUp) {
+    subText = `🟡 Aukeaa ${formatCountdownDays(nextUp.t.daysToOpen)} päästä: ${nextUp.c.name}`;
+  } else if (st.pausedMonthly > 0) {
+    subText = `🎬 Karuselli säästää ${fmtEur(st.pausedMonthly)}/kk${nextUp ? ` · Seuraava: ${nextUp.c.name}` : ""}`;
+  } else if (nextUp) {
+    subText = `Seuraava: ${nextUp.c.name} (${formatFiDate(nextUp.t.openDate)})`;
+  }
+
+  return `
+    <div class="contracts-bottom-card" onclick="navigate('contracts')">
+      <div class="contracts-icon-box">📉</div>
+      <div class="deals-info-box">
+        <div class="contracts-headline">Kilpailutus & Suoratoistokaruselli</div>
+        <div class="contracts-subline">${esc(subText)}</div>
+      </div>
+      <div class="soffa-arrow-btn" style="color: #0284c7;">›</div>
+    </div>
+  `;
+}
+
+function renderTenderCalcResult() {
+  const endD = parseIsoLocalDay(contractUi.calcEndDate);
+  const winDays = Math.max(0, parseInt(contractUi.calcWindowDays, 10) || 0);
+  const curEur = parseFloat(String(contractUi.calcCurrentEur || "").replace(",", "."));
+  const offEur = parseFloat(String(contractUi.calcOfferEur || "").replace(",", "."));
+
+  let dateHtml = "";
+  if (!contractUi.calcEndDate) {
+    dateHtml = `<div class="tc-empty">Valitse sopimuksen tai etuhinnan päättymispäivä, niin laskuri näyttää tarkan aloituspäivän ja jäljellä olevat päivät.</div>`;
+  } else if (!endD) {
+    dateHtml = `<div class="tc-empty">Tarkista päivämäärän muoto.</div>`;
+  } else {
+    const today = todayLocalMidnight();
+    const openD = addDaysLocal(endD, -winDays);
+    const daysToOpen = Math.round((openD - today) / 86400000);
+    const daysToEnd = Math.round((endD - today) / 86400000);
+    const isNow = daysToOpen <= 0;
+
+    dateHtml = `
+      <div class="tc-verdict ${isNow ? "tc-verdict-open" : "tc-verdict-wait"}">
+        <div class="tc-verdict-title">
+          ${daysToEnd < 0
+            ? `🔴 Määräaika päättyi ${formatFiDate(endD)} – voit kilpailuttaa HETI!`
+            : isNow
+              ? `🟢 Kilpailutus on mahdollista NYT! (Sopimus päättyy ${formatCountdownDays(daysToEnd)} päästä)`
+              : `⏳ Kilpailutus alkaa ${formatFiDate(openD)} (${formatCountdownDays(daysToOpen)} päästä)`}
+        </div>
+        <div class="tc-verdict-grid">
+          <div><span>Kilpailutusikkuna aukeaa:</span> <strong>${formatFiDate(openD)}</strong> (${winDays} pv ennen)</div>
+          <div><span>Nykyinen kausi päättyy:</span> <strong>${formatFiDate(endD)}</strong> (${daysToEnd >= 0 ? formatCountdownDays(daysToEnd) + " jäljellä" : "päättynyt"})</div>
+        </div>
+      </div>
+    `;
+  }
+
+  let saveHtml = "";
+  if (Number.isFinite(curEur) && Number.isFinite(offEur)) {
+    const diffMonth = Math.round((curEur - offEur) * 100) / 100;
+    const diff12 = Math.round(diffMonth * 12 * 100) / 100;
+    const diff24 = Math.round(diffMonth * 24 * 100) / 100;
+    if (diffMonth > 0) {
+      saveHtml = `
+        <div class="tc-savings tc-savings-pos">
+          💶 <strong>Säästöpotentiaali:</strong> ${fmtEur(diffMonth)}/kk · <strong>${fmtEur(diff12)} / vuosi</strong> · ${fmtEur(diff24)} / 24 kk
+        </div>`;
+    } else if (diffMonth < 0) {
+      saveHtml = `
+        <div class="tc-savings tc-savings-neg">
+          ⚠️ Uusi tarjous on ${fmtEur(Math.abs(diffMonth))}/kk (${fmtEur(Math.abs(diff12))}/v) kalliimpi kuin nykyinen.
+        </div>`;
+    } else {
+      saveHtml = `<div class="tc-savings">Nykyinen ja uusi tarjous ovat samanhintaisia (${fmtEur(curEur)}/kk).</div>`;
+    }
+  }
+
+  return `
+    ${dateHtml}
+    ${saveHtml}
+    ${endD ? `<button class="tc-prefill-btn" onclick="prefillContractFromCalc()">+ Lisää tämä päivämäärä sopimuslistalle</button>` : ""}
+  `;
+}
+
+function renderContractForm() {
+  const editing = contractUi.editingId
+    ? (appState.contracts || []).find(c => c.id === contractUi.editingId)
+    : null;
+  const catOpts = CONTRACT_CATEGORIES.map(c =>
+    `<option value="${esc(c.id)}" ${(editing?.cat || "liittyma") === c.id ? "selected" : ""}>${esc(c.label)}</option>`
+  ).join("");
+
+  return `
+    <div class="add-widget-card contract-form-card">
+      <div class="add-widget-header">
+        <span class="add-widget-title">${editing ? "✏️ Muokkaa sopimusta" : "+ Lisää uusi sopimus / liittymä"}</span>
+        <button class="tc-close-btn" onclick="closeContractForm()">✕ Sulje</button>
+      </div>
+
+      <label class="cf-label">Kategoria</label>
+      <select id="cf-cat" class="soffa-category-select">${catOpts}</select>
+
+      <div class="cf-grid-2">
+        <div>
+          <label class="cf-label">Sopimuksen nimi *</label>
+          <input type="text" id="cf-name" class="soffa-input-name" style="width:100%;" placeholder="Esim. Ellan puhelinliittymä" value="${esc(editing?.name || "")}">
+        </div>
+        <div>
+          <label class="cf-label">Käyttäjä / Kohde</label>
+          <input type="text" id="cf-holder" class="soffa-input-name" style="width:100%;" placeholder="Esim. Ella / Koti / Auto" value="${esc(editing?.holder || "")}">
+        </div>
+      </div>
+
+      <div class="cf-grid-2" style="margin-top:8px;">
+        <div>
+          <label class="cf-label">Nykyinen yhtiö & tuote</label>
+          <input type="text" id="cf-provider" class="soffa-input-name" style="width:100%;" placeholder="Esim. Elisa 100M / Helen" value="${esc(editing?.provider || "")}">
+        </div>
+        <div>
+          <label class="cf-label">Hinta (€/kk)</label>
+          <input type="text" inputmode="decimal" id="cf-price" class="soffa-input-name" style="width:100%;" placeholder="Esim. 16,90" value="${editing?.priceMonth != null ? esc(String(editing.priceMonth).replace(".", ",")) : ""}">
+        </div>
+      </div>
+
+      <div style="margin-top:8px;">
+        <label class="cf-label">Hintatarkenne (esim. snt/kWh, nopeus, alennus-%)</label>
+        <input type="text" id="cf-pricenote" class="soffa-input-name" style="width:100%;" placeholder="Esim. 8,49 snt/kWh tai Rajaton 5G" value="${esc(editing?.priceNote || "")}">
+      </div>
+
+      <div class="cf-grid-2" style="margin-top:8px;">
+        <div>
+          <label class="cf-label">Määräajan / edun loppu (tyhjä = toistaiseksi)</label>
+          <input type="date" id="cf-enddate" class="soffa-input-name" style="width:100%;" value="${esc(editing?.endDate || "")}">
+        </div>
+        <div>
+          <label class="cf-label">Kilpailutusikkuna (pv ennen)</label>
+          <input type="number" id="cf-window" class="soffa-input-name" style="width:100%;" min="0" max="365" value="${esc(String(editing?.windowDays ?? 30))}">
+        </div>
+      </div>
+
+      <div style="margin-top:8px; margin-bottom:10px;">
+        <label class="cf-label">Muistiinpano / vinkki seuraavaan kilpailutukseen</label>
+        <input type="text" id="cf-notes" class="soffa-input-name" style="width:100%;" placeholder="Esim. Kysy winback-tarjous tai S-bonusetu" value="${esc(editing?.notes || "")}">
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button class="route-btn route-btn-cancel" style="min-height:40px;" onclick="closeContractForm()">Peruuta</button>
+        <button class="btn-submit-add" style="flex:2;" onclick="saveContractFromForm()">✓ Tallenna perheen listalle</button>
+      </div>
+    </div>
+  `;
+}
+
+
+function renderStreamingForm() {
+  const editing = streamingUi.editingId
+    ? (appState.streaming || []).find(x => x.id === streamingUi.editingId)
+    : null;
+  const kindOpts = STREAMING_KINDS.map(k =>
+    `<option value="${esc(k.id)}" ${(editing?.kind || "video") === k.id ? "selected" : ""}>${esc(k.label)}</option>`
+  ).join("");
+  const colors = [
+    ["#e50914", "Punainen (Netflix / Viaplay)"],
+    ["#113ccf", "Sininen (Disney+ / Max)"],
+    ["#0d9488", "Turkoosi (Ruutu / Yle)"],
+    ["#16a34a", "Vihreä (Spotify / C More)"],
+    ["#9333ea", "Violetti (BookBeat / Podimo)"],
+    ["#ea580c", "Oranssi (Storytel / Urheilu)"],
+    ["#334155", "Tumma (Apple TV+ / Muu)"]
+  ];
+  const colorOpts = colors.map(([hex, lbl]) =>
+    `<option value="${hex}" ${(editing?.color || "#7c3aed") === hex ? "selected" : ""}>${lbl}</option>`
+  ).join("");
+
+  return `
+    <div class="st-form-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <span style="font-size:0.86rem; font-weight:800; color:#4c1d95;">${editing ? "✏️ Muokkaa palvelua" : "+ Lisää suoratoisto / tilaus"}</span>
+        <button class="tc-close-btn" onclick="closeStreamingForm()">✕ Sulje</button>
+      </div>
+
+      <div class="cf-grid-2">
+        <div>
+          <label class="cf-label">Palvelun nimi *</label>
+          <input type="text" id="sf-name" class="soffa-input-name" style="width:100%;" placeholder="Esim. Apple TV+ / MTV Katsomo" value="${esc(editing?.name || "")}">
+        </div>
+        <div>
+          <label class="cf-label">Paketti / taso</label>
+          <input type="text" id="sf-plan" class="soffa-input-name" style="width:100%;" placeholder="Esim. Standard / Perhetili" value="${esc(editing?.plan || "")}">
+        </div>
+      </div>
+
+      <div class="cf-grid-2" style="margin-top:8px;">
+        <div>
+          <label class="cf-label">Tyyppi</label>
+          <select id="sf-kind" class="soffa-category-select" style="margin-bottom:0;">${kindOpts}</select>
+        </div>
+        <div>
+          <label class="cf-label">Hinta (€/kk)</label>
+          <input type="text" inputmode="decimal" id="sf-price" class="soffa-input-name" style="width:100%;" placeholder="Esim. 12,99" value="${editing?.priceMonth != null ? esc(String(editing.priceMonth).replace(".", ",")) : ""}">
+        </div>
+      </div>
+
+      <div class="cf-grid-2" style="margin-top:8px;">
+        <div>
+          <label class="cf-label">Tila juuri nyt</label>
+          <select id="sf-active" class="soffa-category-select" style="margin-bottom:0;">
+            <option value="active" ${editing && !editing.active ? "" : "selected"}>▶️ Aktiivinen (maksussa)</option>
+            <option value="paused" ${editing && !editing.active ? "selected" : ""}>⏸️ Tauolla (0 €/kk)</option>
+          </select>
+        </div>
+        <div>
+          <label class="cf-label">Seuraava veloitus / kokeilun loppu</label>
+          <input type="date" id="sf-billdate" class="soffa-input-name" style="width:100%;" value="${esc(editing?.nextBillDate || "")}">
+        </div>
+      </div>
+
+      <div class="cf-grid-2" style="margin-top:8px; align-items:center;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.78rem; font-weight:800; color:#6b21a8; cursor:pointer; padding-top:14px;">
+          <input type="checkbox" id="sf-trial" ${editing?.isTrial ? "checked" : ""} style="width:18px; height:18px; accent-color:#9333ea;">
+          🎁 Ilmainen kokeilu / määräaikainen etu
+        </label>
+        <div>
+          <label class="cf-label">Tunnisteväri</label>
+          <select id="sf-color" class="soffa-category-select" style="margin-bottom:0;">${colorOpts}</select>
+        </div>
+      </div>
+
+      <div style="margin-top:8px; margin-bottom:10px;">
+        <label class="cf-label">Mitä katsotaan nyt / milloin aktivoidaan?</label>
+        <input type="text" id="sf-watching" class="soffa-input-name" style="width:100%;" placeholder="Esim. Katsotaan Severance · Tauolle sen jälkeen" value="${esc(editing?.watchingNow || "")}">
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button class="route-btn route-btn-cancel" style="min-height:38px;" onclick="closeStreamingForm()">Peruuta</button>
+        <button class="btn-submit-add" style="flex:2; background:#7c3aed;" onclick="saveStreamingFromForm()">✓ Tallenna karuselliin</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderStreamingCarousel() {
+  const list = Array.isArray(appState.streaming) ? appState.streaming : [];
+  const stats = getStreamingStats();
+
+  const sorted = [...list].sort((a, b) => {
+    if (!!a.active !== !!b.active) return a.active ? -1 : 1;
+    if (!!a.isTrial !== !!b.isTrial) return a.isTrial ? -1 : 1;
+    return (b.priceMonth || 0) - (a.priceMonth || 0);
+  });
+
+  const filtered = sorted.filter(s => {
+    if (streamingUi.filter === "active") return !!s.active;
+    if (streamingUi.filter === "paused") return !s.active;
+    if (streamingUi.filter === "video") return (s.kind || "video") === "video";
+    return true;
+  });
+
+  const kindIcon = k => (STREAMING_KINDS.find(x => x.id === k) || STREAMING_KINDS[0]).icon;
+  const pctActive = stats.allMonthly > 0 ? Math.min(100, Math.round((stats.activeMonthly / stats.allMonthly) * 100)) : 0;
+
+  let rotationTip = "";
+  if (stats.activeVideoCount > 2) {
+    rotationTip = `<div class="st-tip-banner st-tip-warn">💡 Teillä on <strong>${stats.activeVideoCount} sarja-/leffapalvelua</strong> yhtä aikaa päällä. Käytä kortin <strong>🎠 Vuorottele ainoaksi</strong> -nappia pitääksesi vain 1 palvelun kerrallaan!</div>`;
+  } else if (stats.pausedMonthly > 0) {
+    rotationTip = `<div class="st-tip-banner st-tip-good">🎉 Tauottamalla ${stats.pausedCount} palvelua säästätte tällä hetkellä <strong>${fmtEur(stats.pausedMonthly)}/kk</strong> (<strong>${fmtEur(stats.savedYearly)}/vuosi</strong>)!</div>`;
+  }
+
+  const cardsHtml = filtered.length === 0
+    ? `<div style="text-align:center; padding:16px; font-size:0.78rem; color:#64748b;">Ei palveluita valitussa suodattimessa.</div>`
+    : `<div class="st-carousel-track">
+        ${filtered.map(s => {
+          const bill = getStreamBillTiming(s);
+          const safeId = esc(s.id);
+          const isVideo = (s.kind || "video") === "video";
+          const initial = esc(String(s.name || "?").trim().charAt(0).toUpperCase());
+          return `
+            <div class="st-card ${s.active ? "st-card-active" : "st-card-paused"} ${bill.urgent ? "st-card-urgent" : ""}">
+              <div class="st-card-head">
+                <div class="st-brand-wrap">
+                  <div class="st-avatar" style="background:${esc(s.color || "#7c3aed")};">${initial}</div>
+                  <div style="min-width:0;">
+                    <div class="st-name">${kindIcon(s.kind)} ${esc(s.name)}</div>
+                    <div class="st-plan">${esc(s.plan || "Kuukausitilaus")} · <strong>${fmtEur(s.priceMonth || 0)}/kk</strong></div>
+                  </div>
+                </div>
+
+                <button class="st-toggle-pill ${s.active ? "st-toggle-on" : "st-toggle-off"}" onclick="toggleStreamActive('${safeId}')" title="${s.active ? "Laita tauolle" : "Aktivoi kuukaudeksi"}">
+                  ${s.active ? "▶️ Päällä" : "⏸️ Tauolla"}
+                </button>
+              </div>
+
+              <div class="st-bill-bar ${bill.cls}">${esc(bill.text)}</div>
+
+              ${s.watchingNow ? `<div class="st-watching">🍿 ${esc(s.watchingNow)}</div>` : ""}
+
+              <div class="st-card-actions">
+                ${isVideo && (!s.active || stats.activeVideoCount > 1)
+                  ? `<button class="st-mini-btn st-mini-solo" onclick="soloActivateVideoStream('${safeId}')" title="Aktivoi vain tämä ja laita muut sarja-/leffapalvelut tauolle">🎠 Vuorottele ainoaksi</button>`
+                  : ""}
+                <button class="st-mini-btn" onclick="openStreamingForm('${safeId}')">✏️ Muokkaa</button>
+                <button class="st-mini-btn st-mini-del" onclick="deleteStreamingItem('${safeId}')" aria-label="Poista">🗑️</button>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>`;
+
+  return `
+    <div class="add-widget-card st-section-card">
+      <div class="st-header-row">
+        <div>
+          <div class="st-title">🎬 Suoratoistokaruselli</div>
+          <div class="st-subtitle">Pidä 1–2 palvelua kerrallaan päällä ja tauota loput yhdellä napilla</div>
+        </div>
+        <button class="st-add-btn" onclick="${streamingUi.formOpen ? "closeStreamingForm()" : "openStreamingForm()"}">
+          ${streamingUi.formOpen ? "✕ Sulje" : "+ Palvelu"}
+        </button>
+      </div>
+
+      <!-- Kulutus vs. Säästömittari -->
+      <div class="st-meter-box">
+        <div class="st-meter-nums">
+          <div>
+            <span class="st-meter-lbl">AKTIIVISET (${stats.activeCount} kpl)</span>
+            <strong class="st-meter-active">${fmtEur(stats.activeMonthly)}/kk</strong>
+          </div>
+          <div style="text-align:right;">
+            <span class="st-meter-lbl">TAUOLLA SÄÄSTYY (${stats.pausedCount} kpl)</span>
+            <strong class="st-meter-saved">${fmtEur(stats.pausedMonthly)}/kk · ${fmtEur(stats.savedYearly)}/v</strong>
+          </div>
+        </div>
+        <div class="st-progress-bg" title="Aktiivisten osuus kaikista tilauksista">
+          <div class="st-progress-fill" style="width:${pctActive}%;"></div>
+        </div>
+        <div class="st-meter-foot">Jos kaikki ${stats.totalCount} olisivat yhtä aikaa päällä: ${fmtEur(stats.allMonthly)}/kk (${fmtEur(stats.allMonthly * 12)}/v)</div>
+      </div>
+
+      ${rotationTip}
+      ${streamingUi.formOpen ? renderStreamingForm() : ""}
+
+      <div class="st-filter-row">
+        <button class="st-fchip ${streamingUi.filter === "all" ? "st-fchip-on" : ""}" onclick="setStreamingFilter('all')">Kaikki (${stats.totalCount})</button>
+        <button class="st-fchip ${streamingUi.filter === "active" ? "st-fchip-on" : ""}" onclick="setStreamingFilter('active')">▶️ Päällä (${stats.activeCount})</button>
+        <button class="st-fchip ${streamingUi.filter === "paused" ? "st-fchip-on" : ""}" onclick="setStreamingFilter('paused')">⏸️ Tauolla (${stats.pausedCount})</button>
+        <button class="st-fchip ${streamingUi.filter === "video" ? "st-fchip-on" : ""}" onclick="setStreamingFilter('video')">🎬 Video</button>
+      </div>
+
+      ${cardsHtml}
+    </div>
+  `;
+}
+
+function renderContracts() {
+  const list = Array.isArray(appState.contracts) ? appState.contracts : [];
+  const enriched = list.map(c => ({ c, t: getContractTiming(c), meta: getContractCatMeta(c.cat) }))
+    .sort((a, b) => a.t.sortKey - b.t.sortKey);
+
+  const stStats = getStreamingStats();
+  const contractsMonthly = list.reduce((sum, c) => sum + (Number.isFinite(c.priceMonth) ? c.priceMonth : 0), 0);
+  const totalMonthly = contractsMonthly + stStats.activeMonthly;
+  const totalYearly = totalMonthly * 12;
+  const openCount = enriched.filter(x => x.t.canTenderNow).length;
+  const soonCount = enriched.filter(x => x.t.state === "soon").length;
+  const nextLocked = enriched.find(x => !x.t.canTenderNow);
+
+  const filterChips = [
+    { id: "all", label: `Kaikki (${list.length})` },
+    ...CONTRACT_CATEGORIES
+      .map(cat => ({ id: cat.id, label: `${cat.icon} ${cat.label.replace(/^[^\s]+\s/, "")}`, count: list.filter(x => x.cat === cat.id).length }))
+      .filter(x => x.count > 0)
+      .map(x => ({ id: x.id, label: `${x.label} (${x.count})` }))
+  ];
+
+  const visible = contractUi.filterCat === "all"
+    ? enriched
+    : enriched.filter(x => x.c.cat === contractUi.filterCat);
+
+  const cardsHtml = visible.length === 0
+    ? `<div class="recipe-card" style="text-align:center; padding:26px 14px; color:#64748b;">
+         <div style="font-size:1.8rem; margin-bottom:6px;">📉</div>
+         <div style="font-weight:800; color:#1e293b;">Ei sopimuksia tässä näkymässä</div>
+         <div style="font-size:0.76rem; margin-top:4px;">Lisää lasten liittymät, sähkösopimus ja vakuutukset yllä olevasta painikkeesta.</div>
+       </div>`
+    : visible.map(({ c, t, meta }) => {
+        const stateCls = t.state === "open" ? "contract-card-open" : t.state === "soon" ? "contract-card-soon" : "contract-card-locked";
+        const safeId = esc(c.id);
+        return `
+          <div class="contract-card ${stateCls}">
+            <div class="contract-card-top">
+              <div class="contract-title-wrap">
+                <span class="contract-cat-pill" style="background:${meta.bg}; border-color:${meta.border}; color:${meta.text};">
+                  ${meta.icon} ${esc(meta.label.replace(/^[^\s]+\s/, ""))}
+                </span>
+                ${c.holder ? `<span class="contract-holder-pill">👤 ${esc(c.holder)}</span>` : ""}
+              </div>
+              <div class="contract-price-box">
+                ${Number.isFinite(c.priceMonth) ? `<div class="contract-price-main">${fmtEur(c.priceMonth)}<small>/kk</small></div>` : ""}
+              </div>
+            </div>
+
+            <div class="contract-name">${esc(c.name)}</div>
+            <div class="contract-provider">
+              ${c.provider ? `<strong>${esc(c.provider)}</strong>` : "Ei yhtiötä merkitty"}
+              ${c.priceNote ? ` · <span>${esc(c.priceNote)}</span>` : ""}
+              ${Number.isFinite(c.priceMonth) ? ` · <span style="color:#64748b;">~${fmtEur(c.priceMonth * 12)}/v</span>` : ""}
+            </div>
+
+            <div class="contract-countdown-box contract-cd-${t.state}">
+              <div class="contract-cd-badge">${esc(t.badge)}</div>
+              <div class="contract-cd-sub">${esc(t.sub)}</div>
+            </div>
+
+            ${c.notes ? `<div class="contract-notes">💡 ${esc(c.notes)}</div>` : ""}
+
+            <div class="contract-actions">
+              <button class="contract-btn contract-btn-renew" onclick="renewContractMonths('${safeId}', 12)" title="Aseta uusi 12 kk etukausi tästä päivästä">🔄 Uusittu +12 kk</button>
+              <button class="contract-btn contract-btn-renew" onclick="renewContractMonths('${safeId}', 24)" title="Aseta uusi 24 kk määräaika tästä päivästä">+24 kk</button>
+              <button class="contract-btn" onclick="openContractForm('${safeId}')">✏️ Muokkaa</button>
+              <button class="contract-btn contract-btn-del" onclick="deleteContract('${safeId}')" aria-label="Poista">🗑️</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+  const presetWindows = [
+    { d: 14, label: "14 pv (liittymä)" },
+    { d: 30, label: "30 pv (yleinen)" },
+    { d: 45, label: "45 pv (vakuutus)" },
+    { d: 90, label: "90 pv (sähkö 3 kk)" }
+  ];
+
+  return `
+    <div class="main-content" style="padding-top: 14px;">
+
+      <!-- Yhteenvetopalkki -->
+      <div class="contracts-summary-hero">
+        <div class="contracts-sum-top">
+          <div>
+            <div class="contracts-sum-label">SOPIMUKSET + AKTIIVISET SUORATOISTOT</div>
+            <div class="contracts-sum-val">${fmtEur(totalMonthly)} <small>/ kk</small> <span class="contracts-sum-year">(~${fmtEur(totalYearly)} / v)</span></div>
+            <div style="font-size:0.7rem; color:#93c5fd; margin-top:2px;">Sopimukset ${fmtEur(contractsMonthly)}/kk · Suoratoistot ${fmtEur(stStats.activeMonthly)}/kk (tauolla säästyy ${fmtEur(stStats.pausedMonthly)}/kk)</div>
+          </div>
+          <button class="contracts-add-top-btn" onclick="${contractUi.formOpen ? "closeContractForm()" : "openContractForm()"}">
+            ${contractUi.formOpen ? "✕ Sulje" : "+ Uusi sopimus"}
+          </button>
+        </div>
+        <div class="contracts-kpi-row">
+          <div class="contracts-kpi ${openCount > 0 ? "contracts-kpi-open" : ""}">
+            <span class="contracts-kpi-num">${openCount}</span>
+            <span class="contracts-kpi-txt">Kilpailuta NYT</span>
+          </div>
+          <div class="contracts-kpi ${soonCount > 0 ? "contracts-kpi-soon" : ""}">
+            <span class="contracts-kpi-num">${soonCount}</span>
+            <span class="contracts-kpi-txt">Aukeaa &lt; 30 pv</span>
+          </div>
+          <div class="contracts-kpi">
+            <span class="contracts-kpi-num">${nextLocked ? formatCountdownDays(nextLocked.t.daysToOpen) : "–"}</span>
+            <span class="contracts-kpi-txt">${nextLocked ? "Seuraavaan" : "Ei lukittuja"}</span>
+          </div>
+        </div>
+      </div>
+
+      ${contractUi.formOpen ? renderContractForm() : ""}
+
+      <!-- Suoratoistokaruselli (Aktiivinen vs. Tauolla & Kokeiluvahti) -->
+      ${renderStreamingCarousel()}
+
+      <!-- Interaktiivinen kilpailutus- ja säästölaskuri -->
+      <div class="add-widget-card tender-calc-card">
+        <div class="add-widget-header">
+          <span class="add-widget-title">🧮 Kilpailutus- ja säästölaskuri</span>
+          <span class="badge-quickadd" style="background:#e0f2fe; color:#0369a1;">Milloin voin vaihtaa?</span>
+        </div>
+        <div style="font-size:0.74rem; color:#64748b; margin-bottom:10px;">
+          Syötä määräaikaisen sopimuksen tai etuhinnan päättymispäivä ja ennakkoikkuna, niin näet milloin uuden tarjouksen voi lukita.
+        </div>
+
+        <div class="cf-grid-2">
+          <div>
+            <label class="cf-label">Sopimuksen päättymispäivä</label>
+            <input type="date" class="soffa-input-name" style="width:100%;" value="${esc(contractUi.calcEndDate)}" oninput="updateTenderCalc('endDate', this.value)">
+          </div>
+          <div>
+            <label class="cf-label">Ennakkoikkuna (pv ennen)</label>
+            <input type="number" class="soffa-input-name" style="width:100%;" min="0" max="365" value="${esc(String(contractUi.calcWindowDays))}" oninput="updateTenderCalc('windowDays', this.value)">
+          </div>
+        </div>
+
+        <div class="tc-presets">
+          ${presetWindows.map(p => `<button class="tc-preset-chip ${Number(contractUi.calcWindowDays) === p.d ? "tc-preset-on" : ""}" onclick="setTenderCalcPresetWindow(${p.d})">${esc(p.label)}</button>`).join("")}
+        </div>
+
+        <div class="cf-grid-2" style="margin-top:10px;">
+          <div>
+            <label class="cf-label">Nykyinen hinta (€/kk, valinnainen)</label>
+            <input type="text" inputmode="decimal" class="soffa-input-name" style="width:100%;" placeholder="Esim. 24,90" value="${esc(contractUi.calcCurrentEur)}" oninput="updateTenderCalc('currentEur', this.value)">
+          </div>
+          <div>
+            <label class="cf-label">Uusi tarjous (€/kk, valinnainen)</label>
+            <input type="text" inputmode="decimal" class="soffa-input-name" style="width:100%;" placeholder="Esim. 14,90" value="${esc(contractUi.calcOfferEur)}" oninput="updateTenderCalc('offerEur', this.value)">
+          </div>
+        </div>
+
+        <div id="tender-calc-result" style="margin-top:10px;">
+          ${renderTenderCalcResult()}
+        </div>
+      </div>
+
+      <!-- Suodatusvälilehdet kategorioittain -->
+      <div class="contracts-filter-bar">
+        ${filterChips.map(ch => `<button class="contracts-filter-chip ${contractUi.filterCat === ch.id ? "contracts-filter-on" : ""}" onclick="setContractFilter('${esc(ch.id)}')">${esc(ch.label)}</button>`).join("")}
+      </div>
+
+      <div class="section-headline" style="margin-top:4px;">SOPIMUKSET KILPAILUTUSJÄRJESTYKSESSÄ (${visible.length} kpl)</div>
+      <div>${cardsHtml}</div>
     </div>
   `;
 }
@@ -1068,6 +1639,9 @@ function render() {
   } else if (currentView === "foodplan") {
     if (titleSlot) titleSlot.innerHTML = `<span>🍳 Ruokasuunnittelija</span>`;
     root.innerHTML = renderFoodPlan();
+  } else if (currentView === "contracts") {
+    if (titleSlot) titleSlot.innerHTML = `<span>📉 Perheen Kilpailutus</span>`;
+    root.innerHTML = renderContracts();
   }
 }
 

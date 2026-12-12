@@ -89,6 +89,25 @@ if (process.env.MOCK_GEMINI === "1") {
         ],
         pro_tips: "Lisää lopuksi pieni ripaus limemehua raikkaudeksi."
       });
+    } else if (raw.includes("muuntaa se suomenkieliseksi, skaalatuksi reseptiksi")) {
+      const mServ = raw.match(/skaalaa TÄSMÄLLEEN (\d+) annokselle/);
+      const eff = mServ ? Number(mServ[1]) : 4;
+      text = JSON.stringify([{
+        recipe_title: "Tuotu resepti (skaalattu)",
+        cuisine: "Kotikeittiö",
+        source_url: "https://www.k-ruoka.fi/reseptit/testi",
+        original_servings: 4,
+        target_servings: eff,
+        total_time_minutes: 35,
+        nutrition_per_serving: { energy_kcal: 510, protein_g: 30, carbs_g: 48, fat_g: 19, fiber_g: 5 },
+        ingredients: [
+          { name: "Lohi (tuore)", amount_needed: `${150 * eff} g`, in_fridge: false, to_shopping_list: `Lohi (tuore) (${150 * eff} g)`, cat: "Liha", price_eur: 2.5 * eff },
+          { name: "Kuohukerma", amount_needed: `${0.5 * eff} dl`, in_fridge: false, to_shopping_list: `Kuohukerma (${0.5 * eff} dl)`, cat: "Maitotuotteet", price_eur: 0.3 * eff },
+          { name: "Sitruuna", amount_needed: "1 kpl", in_fridge: false, to_shopping_list: "Sitruuna (1 kpl)", cat: "Hedelmät", price_eur: 0.6 }
+        ],
+        side_dishes: [{ title: "Keitetyt uudet perunat", ingredients: [{ name: "Peruna (yleis / uusi)", amount_needed: `${200 * eff} g`, cat: "Juurekset", price_eur: 0.4 * eff }], nutrition_per_serving: { energy_kcal: 150, protein_g: 3, carbs_g: 33, fat_g: 0.2 } }],
+        instructions_brief: "Mausta lohi suolalla ja sitruunalla. Paista uunissa 200 asteessa noin 20 minuuttia kerman kanssa."
+      }]);
     } else if (raw.includes("inlineData")) {
       text = JSON.stringify({ ingredients: ["Kananmunat", "Paprika", "Riisi"] });
     } else {

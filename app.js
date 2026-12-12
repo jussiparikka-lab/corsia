@@ -279,6 +279,177 @@ const CATEGORY_THEMES = {
   "Muut": { bg: "#f1f5f9", border: "#cbd5e1", text: "#334155", icon: "📦" }
 };
 
+// ---------- Perheen sopimukset & kilpailutusvahti ----------
+const CONTRACT_CATEGORIES = [
+  { id: "liittyma", label: "📱 Puhelinliittymät", icon: "📱", bg: "#eff6ff", border: "#bfdbfe", text: "#1e40af" },
+  { id: "sahko", label: "⚡ Sähkösopimus", icon: "⚡", bg: "#fefce8", border: "#fde047", text: "#854d0e" },
+  { id: "vakuutus", label: "🛡️ Vakuutukset", icon: "🛡️", bg: "#f0fdf4", border: "#bbf7d0", text: "#166534" },
+  { id: "netti", label: "🌐 Netti & Laajakaista", icon: "🌐", bg: "#f0f9ff", border: "#bae6fd", text: "#075985" },
+  { id: "suoratoisto", label: "🎬 Suoratoisto & Tilaukset", icon: "🎬", bg: "#fdf4ff", border: "#f5d0fe", text: "#86198f" },
+  { id: "laina", label: "🏦 Lainat & Pankki", icon: "🏦", bg: "#f8fafc", border: "#cbd5e1", text: "#334155" },
+  { id: "muu", label: "📄 Muut sopimukset", icon: "📄", bg: "#fff7ed", border: "#fed7aa", text: "#9a3412" }
+];
+
+const DEFAULT_CONTRACTS = [
+  {
+    id: "c_ella_mob",
+    cat: "liittyma",
+    name: "Ellan kännykkäliittymä",
+    provider: "Elisa Tarkka 100M",
+    holder: "Ella",
+    priceMonth: 16.90,
+    priceNote: "Etu voimassa 12 kk",
+    endDate: "2027-02-15",
+    windowDays: 30,
+    notes: "Nykyinen winback-tarjous päättyy helmikuussa – kilpailuta Moi / Telia / DNA."
+  },
+  {
+    id: "c_pihla_mob",
+    cat: "liittyma",
+    name: "Pihlan kännykkäliittymä",
+    provider: "Telia Rajaton 50M",
+    holder: "Pihla",
+    priceMonth: 14.90,
+    priceNote: "Määräaikainen etuhinta",
+    endDate: "2027-01-10",
+    windowDays: 30,
+    notes: "Tarkista samalla datakatto ja mahdolliset S-ryhmän / Plussan liittymäedut."
+  },
+  {
+    id: "c_sahko",
+    cat: "sahko",
+    name: "Kodin sähkösopimus",
+    provider: "Helen Määräaikainen",
+    holder: "Perhe",
+    priceMonth: 85.00,
+    priceNote: "8,49 snt/kWh + 3,99 €/kk",
+    endDate: "2027-04-30",
+    windowDays: 90,
+    notes: "Uuden määräaikaisen tai pörssisähkön voi lukita yleensä 3 kk ennen päättymistä."
+  },
+  {
+    id: "c_vakuutus_koti",
+    cat: "vakuutus",
+    name: "Koti-, auto- ja henkilövakuutukset",
+    provider: "LähiTapiola",
+    holder: "Koko perhe",
+    priceMonth: 142.00,
+    priceNote: "n. 1 704 €/v (keskittäjäetu)",
+    endDate: "2027-06-01",
+    windowDays: 45,
+    notes: "Vakuutuskauden vaihtuessa pyydä tarjous If, Pohjola, Turva & Fennia."
+  },
+  {
+    id: "c_netti",
+    cat: "netti",
+    name: "Kodin valokuitu / laajakaista",
+    provider: "DNA Kuitu 500M",
+    holder: "Koti",
+    priceMonth: 29.90,
+    priceNote: "24 kk kampanjahinta",
+    endDate: "2027-08-31",
+    windowDays: 30,
+    notes: "Normaalihinta nousee 39,90 €/kk kampanjan jälkeen."
+  }
+];
+
+
+// ---------- Suoratoistokaruselli (Aktiivinen vs. Tauolla & Kokeilu-/veloitusvahti) ----------
+const STREAMING_KINDS = [
+  { id: "video", label: "🎬 Sarjat & Leffat", icon: "🎬" },
+  { id: "music", label: "🎵 Musiikki", icon: "🎵" },
+  { id: "books", label: "🎧 Äänikirjat", icon: "🎧" },
+  { id: "sport", label: "🏒 Urheilu", icon: "🏒" },
+  { id: "gaming", label: "🎮 Pelit & Sovellukset", icon: "🎮" }
+];
+
+const DEFAULT_STREAMING = [
+  {
+    id: "st_netflix",
+    name: "Netflix",
+    plan: "Perhe (Standard)",
+    kind: "video",
+    color: "#e50914",
+    priceMonth: 13.99,
+    active: true,
+    isTrial: false,
+    nextBillDate: "2026-12-28",
+    watchingNow: "Stranger Things / Joululeffat"
+  },
+  {
+    id: "st_disney",
+    name: "Disney+",
+    plan: "Standard",
+    kind: "video",
+    color: "#113ccf",
+    priceMonth: 10.99,
+    active: false,
+    isTrial: false,
+    nextBillDate: "",
+    watchingNow: "Tauolla – aktivoidaan hiihtolomaksi"
+  },
+  {
+    id: "st_max",
+    name: "Max (HBO)",
+    plan: "Standard",
+    kind: "video",
+    color: "#002be7",
+    priceMonth: 9.99,
+    active: false,
+    isTrial: false,
+    nextBillDate: "",
+    watchingNow: "Tauolla – odottaa uutta kautta"
+  },
+  {
+    id: "st_ruutu",
+    name: "Ruutu+ / Katsomo",
+    plan: "Ilman mainoksia",
+    kind: "video",
+    color: "#0d9488",
+    priceMonth: 12.95,
+    active: true,
+    isTrial: true,
+    nextBillDate: "2026-12-17",
+    watchingNow: "Kokeilujakso – muista perua ennen veloitusta!"
+  },
+  {
+    id: "st_viaplay",
+    name: "Viaplay",
+    plan: "Leffat & Sarjat",
+    kind: "video",
+    color: "#ff3b5c",
+    priceMonth: 14.99,
+    active: false,
+    isTrial: false,
+    nextBillDate: "",
+    watchingNow: "Tauolla"
+  },
+  {
+    id: "st_spotify",
+    name: "Spotify",
+    plan: "Premium Family",
+    kind: "music",
+    color: "#16a34a",
+    priceMonth: 19.99,
+    active: true,
+    isTrial: false,
+    nextBillDate: "2027-01-04",
+    watchingNow: "Koko perheen jatkuvassa käytössä"
+  },
+  {
+    id: "st_bookbeat",
+    name: "BookBeat / Storytel",
+    plan: "Perhetili",
+    kind: "books",
+    color: "#9333ea",
+    priceMonth: 16.90,
+    active: false,
+    isTrial: false,
+    nextBillDate: "",
+    watchingNow: "Tauolla – otetaan kesälomareissulle"
+  }
+];
+
 // ---------- Tila ----------
 const WEEK_DAYS = ["Ma", "Ti", "Ke", "To", "Pe", "La", "Su"];
 const WEEK_DAY_NAMES = { Ma: "Maanantai", Ti: "Tiistai", Ke: "Keskiviikko", To: "Torstai", Pe: "Perjantai", La: "Lauantai", Su: "Sunnuntai" };
@@ -292,7 +463,9 @@ let appState = {
   dealsUpdatedAt: "Oletustärpit",
   favorites: [],              // tallennetut suosikkireseptit (synkronoidaan Firebaseen)
   weekPlan: emptyWeekPlan(),  // VALITUN viikon ruokalista: päivä -> resepti tai null (osoitin weekPlans-kokoelmaan)
-  weekPlans: {}               // kaikki viikot: "2026-W45" -> { Ma: resepti|null, ... }
+  weekPlans: {},              // kaikki viikot: "2026-W45" -> { Ma: resepti|null, ... }
+  contracts: DEFAULT_CONTRACTS.map(c => ({ ...c })), // perheen kilpailutettavat sopimukset (synkronoidaan Firebaseen)
+  streaming: DEFAULT_STREAMING.map(s => ({ ...s }))  // suoratoistokaruselli (synkronoidaan Firebaseen)
 };
 
 // ---------- Kalenteriviikot (ISO 8601: viikko alkaa maanantaina) ----------
@@ -563,7 +736,9 @@ function serializeState() {
     dealsUpdatedAt: appState.dealsUpdatedAt,
     favorites: appState.favorites,
     weekPlans: weekPlansForSave(),
-    weekPlan: getWeekPlan(currentWeekKey())   // vanha kenttä: vanhemmat laitteet näkevät kuluvan viikon
+    weekPlan: getWeekPlan(currentWeekKey()),  // vanha kenttä: vanhemmat laitteet näkevät kuluvan viikon
+    contracts: Array.isArray(appState.contracts) ? appState.contracts : [],
+    streaming: Array.isArray(appState.streaming) ? appState.streaming : []
   };
 }
 
@@ -600,6 +775,8 @@ function hydrateState(data) {
   if (data.deals) appState.deals = data.deals;
   if (data.dealsUpdatedAt) appState.dealsUpdatedAt = data.dealsUpdatedAt;
   if (Array.isArray(data.favorites)) appState.favorites = data.favorites;
+  if (Array.isArray(data.contracts)) appState.contracts = data.contracts;
+  if (Array.isArray(data.streaming)) appState.streaming = data.streaming;
   if (data.weekPlans && typeof data.weekPlans === "object") {
     const wp = {};
     Object.keys(data.weekPlans).forEach(k => {
@@ -1177,7 +1354,9 @@ const RECIPE_API_URL = "/api/generate-recipes";
 const FOODPLAN_STAGES = {
   compress: "Tiivistetään kuvaa...",
   identify: "Tunnistetaan raaka-aineita...",
-  recipes: "Haetaan reseptejä..."
+  recipes: "Haetaan reseptejä...",
+  import_url: "Luetaan reseptisivua ja skaalataan...",
+  import_image: "Luetaan keittokirjan sivua ja skaalataan..."
 };
 // Viikon automaattiehdotuksen vaiheet (kuvavaiheet vain, jos kuva on otettu)
 const WEEK_STAGES = {
@@ -1207,7 +1386,9 @@ let foodPlan = {
   tab: "search",        // "search" | "week" | "favorites"
   loadingKind: null,    // "search" | "week" – kumpi haku on käynnissä
   weekError: null,      // viikon automaattiehdotuksen virhe
-  weekAdded: false      // viikon ainekset lisätty kauppalapulle
+  weekAdded: false,     // viikon ainekset lisätty kauppalapulle
+  importUrlOpen: false, // linkinsyöttökenttä auki/kiinni
+  importUrl: ""         // käyttäjän liittämä reseptilinkki
 };
 
 // Ilmoitus ilman PERU-painiketta (virheet ja onnistumiset).
@@ -1398,6 +1579,118 @@ window.searchFoodPlanRecipes = async function() {
   }
 };
 
+// ---------- Reseptin tuonti linkistä tai keittokirjan valokuvasta ----------
+
+window.toggleRecipeUrlBox = function() {
+  if (foodPlan.loading) return;
+  foodPlan.importUrlOpen = !foodPlan.importUrlOpen;
+  render();
+  if (foodPlan.importUrlOpen) {
+    setTimeout(() => document.getElementById("fp-import-url-input")?.focus(), 50);
+  }
+};
+
+window.setRecipeImportUrl = function(val) {
+  foodPlan.importUrl = val;
+};
+
+window.importRecipeFromUrl = async function() {
+  if (foodPlan.loading) return;
+  const inp = document.getElementById("fp-import-url-input");
+  const url = String(inp ? inp.value : foodPlan.importUrl || "").trim();
+  if (!/^https?:\/\/\S+/i.test(url)) {
+    showToast("🔗 Liitä kokonainen reseptilinkki (https://...)", "info");
+    return;
+  }
+
+  foodPlan.importUrl = url;
+  foodPlan.loading = true;
+  foodPlan.loadingKind = "import_url";
+  foodPlan.stage = "import_url";
+  foodPlan.error = null;
+  render();
+
+  try {
+    const res = await postApi(RECIPE_API_URL, {
+      step: "import",
+      url,
+      diners: foodPlan.diners,
+      cook_twice: foodPlan.cookTwice,
+      diet: foodPlan.diet,
+      ingredients: allIngredients(),
+      categories: Object.keys(CATEGORY_THEMES)
+    });
+    const imported = (Array.isArray(res.recipes) ? res.recipes : []).filter(r => r && r.recipe_title);
+    if (imported.length === 0) throw new Error("Reseptiä ei saatu luettua linkistä");
+
+    foodPlan.recipes = [...imported, ...foodPlan.recipes.filter(r => !sameRecipe(r, imported[0]))];
+    foodPlan.importUrl = "";
+    foodPlan.importUrlOpen = false;
+    showToast(`🔗 Skaalattu: ${imported[0].recipe_title}`, "success");
+  } catch (e) {
+    console.warn("Linkkireseptin tuonti epäonnistui:", e);
+    foodPlan.error = e?.message || "Linkin lukeminen epäonnistui";
+    showToast(`⚠️ ${foodPlan.error}`, "error");
+  } finally {
+    foodPlan.loading = false;
+    foodPlan.stage = null;
+    render();
+  }
+};
+
+window.triggerCookbookCamera = function() {
+  if (foodPlan.loading) return;
+  const inp = document.getElementById("cookbook-file-input");
+  if (inp) {
+    inp.value = "";
+    inp.click();
+  }
+};
+
+window.handleCookbookImage = async function(input) {
+  if (!input.files || !input.files[0] || foodPlan.loading) return;
+  const file = input.files[0];
+  input.value = "";
+  if (!/^image\//.test(file.type || "image/")) {
+    showToast("⚠️ Valitse kuvatiedosto", "error");
+    return;
+  }
+
+  foodPlan.loading = true;
+  foodPlan.loadingKind = "import_image";
+  foodPlan.error = null;
+
+  try {
+    setFoodPlanStage("compress");
+    const compressed = await compressImageForVision(file, 1400, 0.8)
+      .catch(() => { throw new Error("Kuvan tiivistäminen epäonnistui"); });
+
+    setFoodPlanStage("import_image");
+    const res = await postApi(RECIPE_API_URL, {
+      step: "import",
+      image: compressed,
+      diners: foodPlan.diners,
+      cook_twice: foodPlan.cookTwice,
+      diet: foodPlan.diet,
+      ingredients: allIngredients(),
+      categories: Object.keys(CATEGORY_THEMES)
+    });
+    const imported = (Array.isArray(res.recipes) ? res.recipes : []).filter(r => r && r.recipe_title);
+    if (imported.length === 0) throw new Error("Kuvasta ei saatu luettua reseptiä");
+
+    foodPlan.recipes = [...imported, ...foodPlan.recipes.filter(r => !sameRecipe(r, imported[0]))];
+    showToast(`📖 Skaalattu: ${imported[0].recipe_title}`, "success");
+  } catch (e) {
+    console.warn("Keittokirjakuvan luku epäonnistui:", e);
+    foodPlan.error = e?.message || "Reseptin lukeminen kuvasta epäonnistui";
+    showToast(`⚠️ ${foodPlan.error}`, "error");
+  } finally {
+    foodPlan.loading = false;
+    foodPlan.stage = null;
+    render();
+  }
+};
+
 // ---------- Viikon automaattiehdotus ----------
 // Täyttää valitun viikon TYHJÄT päivät tekoälyllä: jääkaappikuva/puhe (jos annettu), makumaailma, ruokailijat ja tarjoukset.
 // opts.mix = true: jokaiselle päivälle eri keittiö (valituista keittiöistä, tai maailman keittiöistä jos valittu alle 2).
@@ -1543,6 +1836,8 @@ window.clearWeekAndFields = function() {
   foodPlan.error = null;
   foodPlan.weekError = null;
   foodPlan.weekAdded = false;
+  foodPlan.importUrlOpen = false;
+  foodPlan.importUrl = "";
   pushToCloud();
   render();
   showToast("🧹 Viikko ja kentät tyhjennetty", "success");
@@ -2329,6 +2624,466 @@ function cookTimerAlarm(n) {
     });
   } catch (e) {}
 }
+
+// ---------- Kilpailutus & sopimuslaskuri ----------
+let contractUi = {
+  filterCat: "all",       // "all" | kategoria-id
+  formOpen: false,        // lisäys-/muokkauslomake auki
+  editingId: null,        // muokattavan sopimuksen id tai null
+  calcEndDate: "",        // erillisen kilpailutuslaskurin päättymispäivä (YYYY-MM-DD)
+  calcWindowDays: 30,     // kuinka monta päivää ennen päättymistä kilpailutusikkuna aukeaa
+  calcCurrentEur: "",     // nykyinen kk-hinta säästölaskuriin
+  calcOfferEur: ""        // uuden tarjouksen kk-hinta säästölaskuriin
+};
+
+function parseIsoLocalDay(isoStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoStr || "").trim());
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function todayLocalMidnight() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function addDaysLocal(dateObj, days) {
+  const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+  d.setDate(d.getDate() + Number(days || 0));
+  return d;
+}
+
+function toIsoDateStr(d) {
+  if (!d) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function formatFiDate(isoOrDate) {
+  const d = isoOrDate instanceof Date ? isoOrDate : parseIsoLocalDay(isoOrDate);
+  if (!d) return "Toistaiseksi voimassa";
+  return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
+}
+
+function formatCountdownDays(days) {
+  const abs = Math.abs(Math.round(days));
+  if (abs === 0) return "tänään";
+  if (abs === 1) return "1 pv";
+  if (abs < 45) return `${abs} pv`;
+  const months = Math.floor(abs / 30.4375);
+  const remDays = Math.round(abs - months * 30.4375);
+  return remDays > 0 ? `${months} kk ${remDays} pv` : `${months} kk`;
+}
+
+// Laskee sopimuksen kilpailutustilan ja päivälaskurin:
+//  - open: voi kilpailuttaa NYT (toistaiseksi voimassa, kilpailutusikkuna auki tai määräaika päättynyt)
+//  - soon: kilpailutusikkuna aukeaa <= 30 pv sisällä
+//  - locked: määräaikainen sopimus lukittu vielä pidempään
+function getContractTiming(c) {
+  const today = todayLocalMidnight();
+  const endD = parseIsoLocalDay(c?.endDate);
+  const winDays = Math.max(0, parseInt(c?.windowDays, 10) || 0);
+
+  if (!endD) {
+    return {
+      state: "open",
+      canTenderNow: true,
+      badge: "🟢 Voi kilpailuttaa heti",
+      sub: "Toistaiseksi voimassa – ei määräaikalukkoa",
+      daysToOpen: 0,
+      daysToEnd: null,
+      openDate: today,
+      endDate: null,
+      sortKey: -1000
+    };
+  }
+
+  const openD = addDaysLocal(endD, -winDays);
+  const daysToOpen = Math.round((openD - today) / 86400000);
+  const daysToEnd = Math.round((endD - today) / 86400000);
+
+  if (daysToEnd < 0) {
+    return {
+      state: "open",
+      canTenderNow: true,
+      badge: "🔴 Määräaika päättynyt – kilpailuta heti!",
+      sub: `Päättyi ${formatFiDate(endD)} (${formatCountdownDays(daysToEnd)} sitten)`,
+      daysToOpen,
+      daysToEnd,
+      openDate: openD,
+      endDate: endD,
+      sortKey: daysToEnd - 5000
+    };
+  }
+
+  if (daysToOpen <= 0) {
+    return {
+      state: "open",
+      canTenderNow: true,
+      badge: "🟢 Kilpailutusikkuna AUKI NYT!",
+      sub: daysToEnd === 0
+        ? "Sopimus päättyy tänään!"
+        : `Sopimus päättyy ${formatFiDate(endD)} (${formatCountdownDays(daysToEnd)} jäljellä)`,
+      daysToOpen: 0,
+      daysToEnd,
+      openDate: openD,
+      endDate: endD,
+      sortKey: daysToEnd - 2000
+    };
+  }
+
+  if (daysToOpen <= 30) {
+    return {
+      state: "soon",
+      canTenderNow: false,
+      badge: `🟡 Aukeaa ${formatCountdownDays(daysToOpen)} päästä`,
+      sub: `Kilpailuta alk. ${formatFiDate(openD)} · Päättyy ${formatFiDate(endD)}`,
+      daysToOpen,
+      daysToEnd,
+      openDate: openD,
+      endDate: endD,
+      sortKey: daysToOpen
+    };
+  }
+
+  return {
+    state: "locked",
+    canTenderNow: false,
+    badge: `🔒 Kilpailutus ${formatCountdownDays(daysToOpen)} päästä`,
+    sub: `Ikkuna aukeaa ${formatFiDate(openD)} (${winDays} pv ennen ${formatFiDate(endD)})`,
+    daysToOpen,
+    daysToEnd,
+    openDate: openD,
+    endDate: endD,
+    sortKey: daysToOpen
+  };
+}
+
+function getContractCatMeta(catId) {
+  return CONTRACT_CATEGORIES.find(c => c.id === catId) || CONTRACT_CATEGORIES[CONTRACT_CATEGORIES.length - 1];
+}
+
+window.setContractFilter = function(catId) {
+  contractUi.filterCat = catId || "all";
+  render();
+};
+
+window.openContractForm = function(contractId = null) {
+  contractUi.formOpen = true;
+  contractUi.editingId = contractId;
+  render();
+  setTimeout(() => document.getElementById("cf-name")?.focus(), 40);
+};
+
+window.closeContractForm = function() {
+  contractUi.formOpen = false;
+  contractUi.editingId = null;
+  render();
+};
+
+window.saveContractFromForm = function() {
+  const name = (document.getElementById("cf-name")?.value || "").trim();
+  if (!name) {
+    showToast("⚠️ Anna sopimuksen nimi (esim. Ellan liittymä)", "error");
+    return;
+  }
+  const cat = document.getElementById("cf-cat")?.value || "muu";
+  const provider = (document.getElementById("cf-provider")?.value || "").trim();
+  const holder = (document.getElementById("cf-holder")?.value || "").trim();
+  const rawPrice = String(document.getElementById("cf-price")?.value || "").replace(",", ".").trim();
+  const priceNum = rawPrice === "" ? null : parseFloat(rawPrice);
+  const priceMonth = Number.isFinite(priceNum) && priceNum >= 0 ? Math.round(priceNum * 100) / 100 : null;
+  const priceNote = (document.getElementById("cf-pricenote")?.value || "").trim();
+  const endDate = (document.getElementById("cf-enddate")?.value || "").trim();
+  const winNum = parseInt(document.getElementById("cf-window")?.value || "30", 10);
+  const windowDays = Number.isFinite(winNum) && winNum >= 0 ? Math.min(365, winNum) : 30;
+  const notes = (document.getElementById("cf-notes")?.value || "").trim();
+
+  if (!Array.isArray(appState.contracts)) appState.contracts = [];
+
+  if (contractUi.editingId) {
+    const idx = appState.contracts.findIndex(c => c.id === contractUi.editingId);
+    if (idx >= 0) {
+      appState.contracts[idx] = {
+        ...appState.contracts[idx],
+        cat, name, provider, holder, priceMonth, priceNote, endDate, windowDays, notes
+      };
+    }
+    showToast(`✓ Päivitetty: ${name}`, "success");
+  } else {
+    appState.contracts.push({
+      id: "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      cat, name, provider, holder, priceMonth, priceNote, endDate, windowDays, notes
+    });
+    showToast(`✓ Lisätty: ${name}`, "success");
+  }
+
+  contractUi.formOpen = false;
+  contractUi.editingId = null;
+  pushToCloud();
+  render();
+};
+
+window.deleteContract = function(contractId) {
+  const c = (appState.contracts || []).find(x => x.id === contractId);
+  if (!c) return;
+  if (!confirm(`Poistetaanko "${c.name}" kilpailutuslistalta?`)) return;
+  appState.contracts = appState.contracts.filter(x => x.id !== contractId);
+  if (contractUi.editingId === contractId) {
+    contractUi.formOpen = false;
+    contractUi.editingId = null;
+  }
+  pushToCloud();
+  render();
+  showToast(`🗑️ Poistettu: ${c.name}`, "info");
+};
+
+// Pikapainike: kun sopimus on kilpailutettu uudelleen (esim. uusi 12 kk tai 24 kk jakso tästä päivästä tai vanhan perään)
+window.renewContractMonths = function(contractId, months = 12) {
+  const c = (appState.contracts || []).find(x => x.id === contractId);
+  if (!c) return;
+  const base = todayLocalMidnight();
+  const nextEnd = new Date(base.getFullYear(), base.getMonth() + Number(months), base.getDate());
+  c.endDate = toIsoDateStr(nextEnd);
+  c.lastTenderedAt = toIsoDateStr(base);
+  pushToCloud();
+  render();
+  showToast(`🎉 Uusi määräaika asetettu: ${formatFiDate(nextEnd)} (+${months} kk)`, "success");
+};
+
+// Laskurin kenttien päivitys ilman koko sivun hyppimistä
+window.updateTenderCalc = function(field, val) {
+  if (field === "endDate") contractUi.calcEndDate = String(val || "");
+  else if (field === "windowDays") contractUi.calcWindowDays = Math.max(0, parseInt(val, 10) || 0);
+  else if (field === "currentEur") contractUi.calcCurrentEur = String(val || "");
+  else if (field === "offerEur") contractUi.calcOfferEur = String(val || "");
+
+  const box = document.getElementById("tender-calc-result");
+  if (box && typeof renderTenderCalcResult === "function") {
+    box.innerHTML = renderTenderCalcResult();
+  } else {
+    render();
+  }
+};
+
+window.setTenderCalcPresetWindow = function(days) {
+  contractUi.calcWindowDays = days;
+  render();
+};
+
+// Luo laskurissa lasketusta päivämäärästä ja hinnasta suoraan uuden sopimuksen lomakkeelle
+window.prefillContractFromCalc = function() {
+  contractUi.formOpen = true;
+  contractUi.editingId = null;
+  render();
+  setTimeout(() => {
+    const endInp = document.getElementById("cf-enddate");
+    const winInp = document.getElementById("cf-window");
+    const priceInp = document.getElementById("cf-price");
+    if (endInp && contractUi.calcEndDate) endInp.value = contractUi.calcEndDate;
+    if (winInp) winInp.value = String(contractUi.calcWindowDays || 30);
+    if (priceInp && contractUi.calcCurrentEur) priceInp.value = contractUi.calcCurrentEur;
+    document.getElementById("cf-name")?.focus();
+  }, 40);
+};
+
+
+// ---------- Suoratoistokarusellin logiikka ----------
+let streamingUi = {
+  formOpen: false,
+  editingId: null,
+  filter: "all" // "all" | "active" | "paused" | "video"
+};
+
+function getStreamingStats() {
+  const list = Array.isArray(appState.streaming) ? appState.streaming : [];
+  const activeList = list.filter(s => !!s.active);
+  const pausedList = list.filter(s => !s.active);
+  const activeMonthly = activeList.reduce((sum, s) => sum + (Number.isFinite(s.priceMonth) ? s.priceMonth : 0), 0);
+  const pausedMonthly = pausedList.reduce((sum, s) => sum + (Number.isFinite(s.priceMonth) ? s.priceMonth : 0), 0);
+  const allMonthly = activeMonthly + pausedMonthly;
+  const activeVideoCount = activeList.filter(s => (s.kind || "video") === "video").length;
+
+  const today = todayLocalMidnight();
+  const urgentTrials = activeList.filter(s => {
+    const d = parseIsoLocalDay(s.nextBillDate);
+    if (!d) return false;
+    const days = Math.round((d - today) / 86400000);
+    return (s.isTrial && days <= 7) || (!s.isTrial && s.isTrial !== undefined && false);
+  });
+
+  return {
+    totalCount: list.length,
+    activeCount: activeList.length,
+    pausedCount: pausedList.length,
+    activeVideoCount,
+    activeMonthly: Math.round(activeMonthly * 100) / 100,
+    pausedMonthly: Math.round(pausedMonthly * 100) / 100,
+    savedYearly: Math.round(pausedMonthly * 12 * 100) / 100,
+    allMonthly: Math.round(allMonthly * 100) / 100,
+    urgentTrials
+  };
+}
+
+// Palauttaa veloitus-/kokeilupäivän tilan suoratoistolle
+function getStreamBillTiming(s) {
+  if (!s.active) {
+    return {
+      cls: "st-bill-paused",
+      text: `⏸️ Tauolla · Säästää ${fmtEur(s.priceMonth || 0)}/kk (${fmtEur((s.priceMonth || 0) * 12)}/v)`
+    };
+  }
+  const d = parseIsoLocalDay(s.nextBillDate);
+  if (!d) {
+    return {
+      cls: s.isTrial ? "st-bill-warn" : "st-bill-normal",
+      text: s.isTrial ? "🎁 Kokeilujakso päällä (aseta päättymispäivä!)" : "▶️ Aktiivinen (jatkuva kk-tilaus)"
+    };
+  }
+  const today = todayLocalMidnight();
+  const days = Math.round((d - today) / 86400000);
+  if (s.isTrial) {
+    if (days < 0) return { cls: "st-bill-urgent", text: `🔴 Kokeilu päättyi ${formatFiDate(d)} – tarkista veloitus!`, urgent: true };
+    if (days === 0) return { cls: "st-bill-urgent", text: "🔴 Kokeilu muuttuu maksulliseksi TÄNÄÄN – tauota nyt!", urgent: true };
+    if (days <= 5) return { cls: "st-bill-urgent", text: `🔴 Kokeilu päättyy ${days} pv päästä (${formatFiDate(d)}) – muista perua!`, urgent: true };
+    return { cls: "st-bill-warn", text: `🎁 Kokeilu/kampanja voimassa ${formatFiDate(d)} asti (${days} pv)` };
+  }
+  if (days < 0) return { cls: "st-bill-normal", text: `▶️ Aktiivinen · Edellinen jakso ${formatFiDate(d)}` };
+  if (days <= 3) return { cls: "st-bill-warn", text: `🟡 Seuraava veloitus ${days === 0 ? "tänään" : days + " pv päästä"} (${formatFiDate(d)})` };
+  return { cls: "st-bill-normal", text: `▶️ Seuraava veloitus ${formatFiDate(d)} (${days} pv)` };
+}
+
+window.toggleStreamActive = function(streamId) {
+  const list = Array.isArray(appState.streaming) ? appState.streaming : [];
+  const s = list.find(x => x.id === streamId);
+  if (!s) return;
+  s.active = !s.active;
+  if (s.active && !parseIsoLocalDay(s.nextBillDate)) {
+    // Kun aktivoidaan kuukaudeksi, ehdotetaan automaattisesti +1 kk veloituspäivää
+    const today = todayLocalMidnight();
+    const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, today.getDate());
+    s.nextBillDate = toIsoDateStr(nextMonth);
+  }
+  if (!s.active) {
+    s.isTrial = false;
+  }
+  pushToCloud();
+  render();
+  showToast(
+    s.active
+      ? `▶️ ${s.name} aktivoitu (+${fmtEur(s.priceMonth || 0)}/kk)`
+      : `⏸️ ${s.name} laitettu tauolle – säästät ${fmtEur(s.priceMonth || 0)}/kk!`,
+    s.active ? "info" : "success"
+  );
+};
+
+// Vuorottelu ("Karusellivaihto"): pitää valitun video-suoratoiston päällä ja tauottaa muut video-palvelut yhdellä napilla
+window.soloActivateVideoStream = function(streamId) {
+  const list = Array.isArray(appState.streaming) ? appState.streaming : [];
+  const target = list.find(x => x.id === streamId);
+  if (!target) return;
+  let pausedOthers = 0;
+  const today = todayLocalMidnight();
+  const nextMonth = toIsoDateStr(new Date(today.getFullYear(), today.getMonth() + 1, today.getDate()));
+
+  list.forEach(s => {
+    if (s.id === streamId) {
+      if (!s.active) {
+        s.active = true;
+        if (!parseIsoLocalDay(s.nextBillDate)) s.nextBillDate = nextMonth;
+      }
+    } else if ((s.kind || "video") === "video" && s.active) {
+      s.active = false;
+      s.isTrial = false;
+      pausedOthers++;
+    }
+  });
+  pushToCloud();
+  render();
+  showToast(
+    pausedOthers > 0
+      ? `🎠 Karusellivaihto: vain ${target.name} päällä (${pausedOthers} muuta videopalvelua tauotettu!)`
+      : `🎠 ${target.name} on nyt ainoa aktiivinen videopalvelu`,
+    "success"
+  );
+};
+
+window.setStreamingFilter = function(f) {
+  streamingUi.filter = f || "all";
+  render();
+};
+
+window.openStreamingForm = function(streamId = null) {
+  streamingUi.formOpen = true;
+  streamingUi.editingId = streamId;
+  render();
+  setTimeout(() => document.getElementById("sf-name")?.focus(), 40);
+};
+
+window.closeStreamingForm = function() {
+  streamingUi.formOpen = false;
+  streamingUi.editingId = null;
+  render();
+};
+
+window.saveStreamingFromForm = function() {
+  const name = (document.getElementById("sf-name")?.value || "").trim();
+  if (!name) {
+    showToast("⚠️ Anna suoratoistopalvelun nimi (esim. Apple TV+)", "error");
+    return;
+  }
+  const plan = (document.getElementById("sf-plan")?.value || "").trim();
+  const kind = document.getElementById("sf-kind")?.value || "video";
+  const rawPrice = String(document.getElementById("sf-price")?.value || "").replace(",", ".").trim();
+  const pNum = parseFloat(rawPrice);
+  const priceMonth = Number.isFinite(pNum) && pNum >= 0 ? Math.round(pNum * 100) / 100 : 0;
+  const active = document.getElementById("sf-active")?.value !== "paused";
+  const isTrial = !!document.getElementById("sf-trial")?.checked;
+  const nextBillDate = (document.getElementById("sf-billdate")?.value || "").trim();
+  const watchingNow = (document.getElementById("sf-watching")?.value || "").trim();
+  const color = document.getElementById("sf-color")?.value || "#7c3aed";
+
+  if (!Array.isArray(appState.streaming)) appState.streaming = [];
+
+  if (streamingUi.editingId) {
+    const idx = appState.streaming.findIndex(x => x.id === streamingUi.editingId);
+    if (idx >= 0) {
+      appState.streaming[idx] = {
+        ...appState.streaming[idx],
+        name, plan, kind, priceMonth, active, isTrial, nextBillDate, watchingNow, color
+      };
+    }
+    showToast(`✓ Päivitetty: ${name}`, "success");
+  } else {
+    appState.streaming.push({
+      id: "st_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+      name, plan, kind, priceMonth, active, isTrial, nextBillDate, watchingNow, color
+    });
+    showToast(`✓ Lisätty karuselliin: ${name}`, "success");
+  }
+
+  streamingUi.formOpen = false;
+  streamingUi.editingId = null;
+  pushToCloud();
+  render();
+};
+
+window.deleteStreamingItem = function(streamId) {
+  const s = (appState.streaming || []).find(x => x.id === streamId);
+  if (!s) return;
+  if (!confirm(`Poistetaanko "${s.name}" suoratoistokarusellista?`)) return;
+  appState.streaming = appState.streaming.filter(x => x.id !== streamId);
+  if (streamingUi.editingId === streamId) {
+    streamingUi.formOpen = false;
+    streamingUi.editingId = null;
+  }
+  pushToCloud();
+  render();
+  showToast(`🗑️ Poistettu: ${s.name}`, "info");
+};
 
 // ---------- Käynnistys ----------
 window.initApp = function() {
