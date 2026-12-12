@@ -14,22 +14,17 @@ const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 // Tarkat rajat: aistudio.google.com/rate-limit.
 const GEMINI_MODEL_CANDIDATES = [
   process.env.GEMINI_MODEL,
-  "gemini-3.1-flash-lite",
-  "gemini-3.5-flash-lite",
-  "gemini-3.8-flash",
-  "gemini-3.7-flash",
-  "gemini-3.6-flash",
-  "gemini-3.5-flash",
-  "gemini-flash-latest",
   "gemini-2.5-flash-lite",
-  "gemini-2.5-flash"
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
+  "gemini-flash-latest"
 ].filter(Boolean);
 
 // Groq: ilmainen, ei luottokorttia. Llama 4 -mallit ymmärtävät myös kuvia.
 // Verkkohakua (Google Search grounding) vaativissa kutsuissa EI käytetä Lite-malleja: ne eivät tue hakua luotettavasti.
 // Ensisijainen on gemini-2.5-flash; jos se on poistunut (404, Google rajoittaa 2.5-malleja vain aiemmin käyttäneille),
 // kokeillaan vain tavallisia Flash-malleja. Mallin voi pakottaa muuttujalla GEMINI_SEARCH_MODEL.
-const GEMINI_SEARCH_MODELS = [process.env.GEMINI_SEARCH_MODEL, "gemini-2.5-flash", "gemini-3.5-flash", "gemini-3.6-flash"].filter(Boolean);
+const GEMINI_SEARCH_MODELS = [process.env.GEMINI_SEARCH_MODEL, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean);
 
 // REST API:ssa työkalu annetaan camelCase-muodossa: "tools": [{ "googleSearch": {} }]
 const SEARCH_TOOLS = () => [{ googleSearch: {} }];
@@ -470,7 +465,7 @@ async function callWithSearchFallback(key, contents, parse, temperature = 0.4, r
     } catch (e) {
       const keyProblem = /api key|API_KEY/i.test(e?.message || "") || e?.status === 401 || e?.status === 403;
       const soft = e instanceof ApiError && !keyProblem && (SEARCH_SOFT_FAIL.includes(e.status) || e.skippedForSearch);
-      if (soft) searchBlockedUntil = Date.now() + 10 * 60 * 1000;   // haku ei toimi juuri nyt: ohitetaan 10 min
+      if (soft) searchBlockedUntil = Date.now() + 60 * 1000;   // haku ei toimi juuri nyt: ohitetaan 10 min
       if (!soft || requireSearch) throw e;
     }
   }
