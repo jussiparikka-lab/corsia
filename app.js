@@ -451,6 +451,175 @@ const DEFAULT_STREAMING = [
   }
 ];
 
+
+// ---------- Huolto- ja vaihtovälivahti ----------
+const MAINTENANCE_CATEGORIES = [
+  { id: "koti_kasvit", label: "🪴 Koti, Kasvit & Turvallisuus", icon: "🪴", bg: "#f0fdf4", border: "#bbf7d0", text: "#166534" },
+  { id: "keittio", label: "☕ Keittiö & Kodinkoneet", icon: "☕", bg: "#fff7ed", border: "#fed7aa", text: "#9a3412" },
+  { id: "pyykki_kylpy", label: "🧺 Pyykki & Kylpyhuone", icon: "🧺", bg: "#f0f9ff", border: "#bae6fd", text: "#075985" },
+  { id: "talotekniikka", label: "🏠 Talotekniikka & Ilmanvaihto", icon: "🏠", bg: "#f8fafc", border: "#cbd5e1", text: "#334155" },
+  { id: "auto_piha", label: "🚗 Auto & Piha", icon: "🚗", bg: "#eff6ff", border: "#bfdbfe", text: "#1e40af" }
+];
+
+const DEFAULT_MAINTENANCE = [
+  {
+    id: "m_kukat",
+    cat: "koti_kasvit",
+    name: "Kukkien kastelu",
+    intervalValue: 2,
+    intervalUnit: "weeks",
+    lastDone: "2026-12-01",
+    nextDue: "2026-12-15",
+    spec: "Viherkasvit + tarkista mullan kosteus (keväällä mieto lannoite)",
+    shopItem: "Kukkamulta",
+    shopCat: "Muut"
+  },
+  {
+    id: "m_liesituuletin",
+    cat: "talotekniikka",
+    name: "Liesituulettimen rasvasuodattimen pesu",
+    intervalValue: 2,
+    intervalUnit: "months",
+    lastDone: "2026-10-20",
+    nextDue: "2026-12-20",
+    spec: "Metalliverkko astianpesukoneeseen tai kuumaan tiskiaineveteen",
+    shopItem: "Käsitiskiaine",
+    shopCat: "Hygienia"
+  },
+  {
+    id: "m_lattiakaivot",
+    cat: "talotekniikka",
+    name: "Lattiakaivojen & hajulukkojen puhdistus",
+    intervalValue: 4,
+    intervalUnit: "months",
+    lastDone: "2026-09-15",
+    nextDue: "2027-01-15",
+    spec: "Kylpyhuoneen kaivot ja pesualtaan hajulukko",
+    shopItem: "Tolu kylpyhuone",
+    shopCat: "Hygienia"
+  },
+  {
+    id: "m_kahvikone",
+    cat: "keittio",
+    name: "Kahvikoneen / keittimen kalkinpoisto",
+    intervalValue: 2,
+    intervalUnit: "months",
+    lastDone: "2026-10-10",
+    nextDue: "2026-12-10",
+    spec: "Kalkinpoisto-ohjelma + huuhtelu 2 säiliöllistä vettä",
+    shopItem: "Kalkinpoistoaine",
+    shopCat: "Hygienia"
+  },
+  {
+    id: "m_astianpesukone",
+    cat: "keittio",
+    name: "Astianpesukoneen puhdistusajo + sihdin pesu",
+    intervalValue: 3,
+    intervalUnit: "months",
+    lastDone: "2026-10-05",
+    nextDue: "2027-01-05",
+    spec: "Pese pohjasihti ja suihkuvarret, aja kuuma puhdistusohjelma tyhjänä",
+    shopItem: "Astianpesukoneen puhdistusaine",
+    shopCat: "Hygienia"
+  },
+  {
+    id: "m_kylmalaitteet",
+    cat: "keittio",
+    name: "Jääkaapin & pakastimen tiivisteet / sulatus",
+    intervalValue: 12,
+    intervalUnit: "months",
+    lastDone: "2026-03-15",
+    nextDue: "2027-03-15",
+    spec: "Pyyhi ovitiivisteet ja imuroi taustan lauhdutinritilä pölystä",
+    shopItem: "",
+    shopCat: "Hygienia"
+  },
+  {
+    id: "m_pyykkikone",
+    cat: "pyykki_kylpy",
+    name: "Pyykinpesukoneen nukkasihti & 90°C puhdistus",
+    intervalValue: 3,
+    intervalUnit: "months",
+    lastDone: "2026-09-28",
+    nextDue: "2026-12-28",
+    spec: "Tyhjennä alaluukun nukkasihti, pyyhi kumikaulus ja aja 90°C pesu",
+    shopItem: "Väkiviinaetikka",
+    shopCat: "Hygienia"
+  },
+  {
+    id: "m_kuivausrumpu",
+    cat: "pyykki_kylpy",
+    name: "Kuivausrummun lauhduttimen / kennon imurointi",
+    intervalValue: 2,
+    intervalUnit: "months",
+    lastDone: "2026-11-01",
+    nextDue: "2027-01-01",
+    spec: "Alaluukun kenno / suodatin puhtaaksi nukasta",
+    shopItem: "",
+    shopCat: "Hygienia"
+  },
+  {
+    id: "m_hammasharjat",
+    cat: "pyykki_kylpy",
+    name: "Sähköhammasharjojen vaihtopäät",
+    intervalValue: 3,
+    intervalUnit: "months",
+    lastDone: "2026-09-20",
+    nextDue: "2026-12-20",
+    spec: "Vaihda koko perheen harjaspäät kerralla",
+    shopItem: "Sähköhammasharjan vaihtopäät",
+    shopCat: "Hygienia"
+  },
+  {
+    id: "m_palovaroitin",
+    cat: "koti_kasvit",
+    name: "Palovaroittimien testaus & paristojen vaihto",
+    intervalValue: 12,
+    intervalUnit: "months",
+    lastDone: "2026-02-11",
+    nextDue: "2027-02-11",
+    spec: "Paina testinappia kaikista varoittimista (112-päivä helmikuussa)",
+    shopItem: "Paristot / Patterit",
+    shopCat: "Hygienia"
+  },
+  {
+    id: "m_imuri",
+    cat: "koti_kasvit",
+    name: "Imurin pölypussin & HEPA-suodattimen tarkistus",
+    intervalValue: 2,
+    intervalUnit: "months",
+    lastDone: "2026-11-10",
+    nextDue: "2027-01-10",
+    spec: "Kirjaa tähän imurin pussimalli (esim. s-bag / Miele FJM)",
+    shopItem: "Imurin pölypussit",
+    shopCat: "Muut"
+  },
+  {
+    id: "m_ilmanpaineet",
+    cat: "auto_piha",
+    name: "Auton renkaiden ilmanpaineiden tarkistus",
+    intervalValue: 2,
+    intervalUnit: "months",
+    lastDone: "2026-11-05",
+    nextDue: "2027-01-05",
+    spec: "Kirjaa tähän oikeat paineet (esim. edessä 2.5 bar / takana 2.6 bar)",
+    shopItem: "",
+    shopCat: "Muut"
+  },
+  {
+    id: "m_pyyhkijat",
+    cat: "auto_piha",
+    name: "Tuulilasinpyyhkijät & lasinpesuneste",
+    intervalValue: 6,
+    intervalUnit: "months",
+    lastDone: "2026-10-01",
+    nextDue: "2027-04-01",
+    spec: "Kirjaa sulkien pituudet (esim. 650 mm / 450 mm) + pakkasenkestävä neste",
+    shopItem: "Tuulilasinpesuneste",
+    shopCat: "Muut"
+  }
+];
+
 // ---------- Tila ----------
 const WEEK_DAYS = ["Ma", "Ti", "Ke", "To", "Pe", "La", "Su"];
 const WEEK_DAY_NAMES = { Ma: "Maanantai", Ti: "Tiistai", Ke: "Keskiviikko", To: "Torstai", Pe: "Perjantai", La: "Lauantai", Su: "Sunnuntai" };
@@ -466,7 +635,8 @@ let appState = {
   weekPlan: emptyWeekPlan(),  // VALITUN viikon ruokalista: päivä -> resepti tai null (osoitin weekPlans-kokoelmaan)
   weekPlans: {},              // kaikki viikot: "2026-W45" -> { Ma: resepti|null, ... }
   contracts: DEFAULT_CONTRACTS.map(c => ({ ...c })), // perheen kilpailutettavat sopimukset (synkronoidaan Firebaseen)
-  streaming: DEFAULT_STREAMING.map(s => ({ ...s }))  // suoratoistokaruselli (synkronoidaan Firebaseen)
+  streaming: DEFAULT_STREAMING.map(s => ({ ...s })), // suoratoistokaruselli (synkronoidaan Firebaseen)
+  maintenance: DEFAULT_MAINTENANCE.map(m => ({ ...m })) // huolto- ja vaihtovälivahti (synkronoidaan Firebaseen)
 };
 
 // ---------- Kalenteriviikot (ISO 8601: viikko alkaa maanantaina) ----------
@@ -739,7 +909,8 @@ function serializeState() {
     weekPlans: weekPlansForSave(),
     weekPlan: getWeekPlan(currentWeekKey()),  // vanha kenttä: vanhemmat laitteet näkevät kuluvan viikon
     contracts: Array.isArray(appState.contracts) ? appState.contracts : [],
-    streaming: Array.isArray(appState.streaming) ? appState.streaming : []
+    streaming: Array.isArray(appState.streaming) ? appState.streaming : [],
+    maintenance: Array.isArray(appState.maintenance) ? appState.maintenance : []
   };
 }
 
@@ -778,6 +949,7 @@ function hydrateState(data) {
   if (Array.isArray(data.favorites)) appState.favorites = data.favorites;
   if (Array.isArray(data.contracts)) appState.contracts = data.contracts;
   if (Array.isArray(data.streaming)) appState.streaming = data.streaming;
+  if (Array.isArray(data.maintenance)) appState.maintenance = data.maintenance;
   if (data.weekPlans && typeof data.weekPlans === "object") {
     const wp = {};
     Object.keys(data.weekPlans).forEach(k => {
@@ -3268,6 +3440,247 @@ window.deleteStreamingItem = function(streamId) {
   pushToCloud();
   render();
   showToast(`🗑️ Poistettu: ${s.name}`, "info");
+};
+
+
+// ---------- Huolto- ja vaihtovälivahdin logiikka ----------
+let maintUi = {
+  filterCat: "all",   // "all" | "due" | kategoria-id
+  formOpen: false,
+  editingId: null
+};
+
+function formatIntervalLabel(val, unit) {
+  const n = Math.max(1, parseInt(val, 10) || 1);
+  if (unit === "days") return n === 1 ? "1 pv välein" : `${n} pv välein`;
+  if (unit === "weeks") return n === 1 ? "1 vko välein" : `${n} vko välein`;
+  return `${n} kk välein`;
+}
+
+function computeNextMaintDue(baseDateObj, val, unit) {
+  const n = Math.max(1, parseInt(val, 10) || 1);
+  const d = new Date(baseDateObj.getFullYear(), baseDateObj.getMonth(), baseDateObj.getDate());
+  if (unit === "days") d.setDate(d.getDate() + n);
+  else if (unit === "weeks") d.setDate(d.getDate() + n * 7);
+  else d.setMonth(d.getMonth() + n);
+  return d;
+}
+
+function getMaintCatMeta(catId) {
+  return MAINTENANCE_CATEGORIES.find(c => c.id === catId) || MAINTENANCE_CATEGORIES[0];
+}
+
+// Palauttaa huoltokohteen kiireellisyyden ja laskuritekstin:
+//  - overdue: eräpäivä mennyt tai tänään (punainen/oranssi)
+//  - soon: erääntyy <= 7 pv (jos väli <= 3 vko) tai <= 14 pv (pidemmät välit)
+//  - ok: kunnossa
+function getMaintTiming(m) {
+  const today = todayLocalMidnight();
+  let dueD = parseIsoLocalDay(m?.nextDue);
+  const lastD = parseIsoLocalDay(m?.lastDone);
+
+  if (!dueD && lastD) {
+    dueD = computeNextMaintDue(lastD, m.intervalValue, m.intervalUnit);
+  }
+
+  if (!dueD) {
+    return {
+      state: "soon",
+      isUrgent: true,
+      daysLeft: 0,
+      badge: "🟡 Aseta aloituspäivä tai kuittaa tehdyksi",
+      sub: `Toistoväli: ${formatIntervalLabel(m?.intervalValue, m?.intervalUnit)}`,
+      sortKey: 0
+    };
+  }
+
+  const daysLeft = Math.round((dueD - today) / 86400000);
+  const shortCycle = m?.intervalUnit === "days" || (m?.intervalUnit === "weeks" && (Number(m?.intervalValue) || 1) <= 3);
+  const soonThreshold = shortCycle ? 3 : 14;
+  const lastInfo = lastD ? ` · Viimeksi ${formatFiDate(lastD)}` : "";
+
+  if (daysLeft < 0) {
+    return {
+      state: "overdue",
+      isUrgent: true,
+      daysLeft,
+      badge: `🔴 Erääntynyt (${formatCountdownDays(daysLeft)} yli)`,
+      sub: `Eräpäivä oli ${formatFiDate(dueD)}${lastInfo}`,
+      sortKey: daysLeft - 2000
+    };
+  }
+
+  if (daysLeft === 0) {
+    return {
+      state: "overdue",
+      isUrgent: true,
+      daysLeft: 0,
+      badge: "🟠 Ajankohtainen TÄNÄÄN!",
+      sub: `Eräpäivä tänään ${formatFiDate(dueD)}${lastInfo}`,
+      sortKey: -1000
+    };
+  }
+
+  if (daysLeft <= soonThreshold) {
+    return {
+      state: "soon",
+      isUrgent: false,
+      daysLeft,
+      badge: `🟡 Pian – ${formatCountdownDays(daysLeft)} jäljellä`,
+      sub: `Seuraava ${formatFiDate(dueD)}${lastInfo}`,
+      sortKey: daysLeft
+    };
+  }
+
+  return {
+    state: "ok",
+    isUrgent: false,
+    daysLeft,
+    badge: `🟢 Kunnossa (${formatCountdownDays(daysLeft)})`,
+    sub: `Seuraava ${formatFiDate(dueD)}${lastInfo}`,
+    sortKey: daysLeft + 500
+  };
+}
+
+function getMaintenanceSummary() {
+  const list = Array.isArray(appState.maintenance) ? appState.maintenance : [];
+  const enriched = list.map(m => ({ m, t: getMaintTiming(m), meta: getMaintCatMeta(m.cat) }))
+    .sort((a, b) => a.t.sortKey - b.t.sortKey);
+  const overdueCount = enriched.filter(x => x.t.state === "overdue").length;
+  const soonCount = enriched.filter(x => x.t.state === "soon").length;
+  const okCount = enriched.filter(x => x.t.state === "ok").length;
+  return { list, enriched, overdueCount, soonCount, okCount };
+}
+
+window.setMaintFilter = function(catId) {
+  maintUi.filterCat = catId || "all";
+  render();
+};
+
+// Yhden napin kuittaus: merkitään tehdyksi tänään ja lasketaan seuraava päivä automaattisesti
+window.markMaintDoneToday = function(maintId) {
+  const list = Array.isArray(appState.maintenance) ? appState.maintenance : [];
+  const m = list.find(x => x.id === maintId);
+  if (!m) return;
+  const today = todayLocalMidnight();
+  const nextD = computeNextMaintDue(today, m.intervalValue, m.intervalUnit);
+  m.lastDone = toIsoDateStr(today);
+  m.nextDue = toIsoDateStr(nextD);
+  pushToCloud();
+  render();
+  showToast(`✓ Kuitattu tehdyksi! Seuraava: ${formatFiDate(nextD)} (${formatIntervalLabel(m.intervalValue, m.intervalUnit)})`, "success");
+};
+
+// Siirtää eräpäivää eteenpäin (torkku, esim. +7 pv) jos ei juuri tänään ehdi
+window.snoozeMaintDays = function(maintId, days = 7) {
+  const list = Array.isArray(appState.maintenance) ? appState.maintenance : [];
+  const m = list.find(x => x.id === maintId);
+  if (!m) return;
+  const today = todayLocalMidnight();
+  const curDue = parseIsoLocalDay(m.nextDue);
+  const base = curDue && curDue > today ? curDue : today;
+  const nextD = addDaysLocal(base, days);
+  m.nextDue = toIsoDateStr(nextD);
+  pushToCloud();
+  render();
+  showToast(`⏰ Siirretty +${days} pv → ${formatFiDate(nextD)}`, "info");
+};
+
+// Lisää huollossa tarvittavan tuotteen suoraan Corsian kauppalistalle oikealle osastolle
+window.addMaintItemToShoppingList = function(maintId) {
+  const m = (appState.maintenance || []).find(x => x.id === maintId);
+  if (!m || !m.shopItem) return;
+  const prodName = String(m.shopItem).trim();
+  const prodCat = normalizeCategory(m.shopCat) || categorizeProductName(prodName) || "Muut";
+
+  const idx = findProduct(prodName);
+  if (idx >= 0) {
+    const it = appState.items[idx];
+    if (it.active && !it.done) {
+      showToast(`✓ "${it.name}" on jo ostoslistalla`, "info");
+      return;
+    }
+    it.active = true;
+    it.done = false;
+  } else {
+    appState.items.push({ name: prodName, cat: prodCat, active: true, done: false, qty: 1 });
+  }
+  pushToCloud();
+  render();
+  showToast(`🛒 Lisätty ostoslistalle: ${prodName} (${prodCat})`, "success");
+};
+
+window.openMaintForm = function(maintId = null) {
+  maintUi.formOpen = true;
+  maintUi.editingId = maintId;
+  render();
+  setTimeout(() => document.getElementById("mf-name")?.focus(), 40);
+};
+
+window.closeMaintForm = function() {
+  maintUi.formOpen = false;
+  maintUi.editingId = null;
+  render();
+};
+
+window.saveMaintFromForm = function() {
+  const name = (document.getElementById("mf-name")?.value || "").trim();
+  if (!name) {
+    showToast("⚠️ Anna huollon tai tehtävän nimi (esim. Kukkien kastelu)", "error");
+    return;
+  }
+  const cat = document.getElementById("mf-cat")?.value || "koti_kasvit";
+  const intervalValue = Math.max(1, parseInt(document.getElementById("mf-int-val")?.value || "1", 10) || 1);
+  const intervalUnit = document.getElementById("mf-int-unit")?.value || "months";
+  const lastDone = (document.getElementById("mf-lastdone")?.value || "").trim();
+  let nextDue = (document.getElementById("mf-nextdue")?.value || "").trim();
+
+  if (!nextDue) {
+    const base = parseIsoLocalDay(lastDone) || todayLocalMidnight();
+    nextDue = toIsoDateStr(computeNextMaintDue(base, intervalValue, intervalUnit));
+  }
+
+  const spec = (document.getElementById("mf-spec")?.value || "").trim();
+  const shopItem = (document.getElementById("mf-shopitem")?.value || "").trim();
+  const shopCat = document.getElementById("mf-shopcat")?.value || "Hygienia";
+
+  if (!Array.isArray(appState.maintenance)) appState.maintenance = [];
+
+  if (maintUi.editingId) {
+    const idx = appState.maintenance.findIndex(x => x.id === maintUi.editingId);
+    if (idx >= 0) {
+      appState.maintenance[idx] = {
+        ...appState.maintenance[idx],
+        cat, name, intervalValue, intervalUnit, lastDone, nextDue, spec, shopItem, shopCat
+      };
+    }
+    showToast(`✓ Päivitetty: ${name}`, "success");
+  } else {
+    appState.maintenance.push({
+      id: "m_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      cat, name, intervalValue, intervalUnit, lastDone, nextDue, spec, shopItem, shopCat
+    });
+    showToast(`✓ Lisätty huoltovahtiin: ${name}`, "success");
+  }
+
+  maintUi.formOpen = false;
+  maintUi.editingId = null;
+  pushToCloud();
+  render();
+};
+
+window.deleteMaintItem = function(maintId) {
+  const m = (appState.maintenance || []).find(x => x.id === maintId);
+  if (!m) return;
+  if (!confirm(`Poistetaanko "${m.name}" huoltovahdista?`)) return;
+  appState.maintenance = appState.maintenance.filter(x => x.id !== maintId);
+  if (maintUi.editingId === maintId) {
+    maintUi.formOpen = false;
+    maintUi.editingId = null;
+  }
+  pushToCloud();
+  render();
+  showToast(`🗑️ Poistettu: ${m.name}`, "info");
 };
 
 // ---------- Käynnistys ----------

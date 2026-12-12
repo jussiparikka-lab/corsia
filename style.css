@@ -716,3 +716,68 @@ body.route-drag-active { cursor: grabbing; user-select: none; -webkit-user-selec
 .deal-tag-default { background: #ffedd5; color: #9a3412; }
 .deal-card-fish { border-color: #7dd3fc; background: #f8fdff; }
 .deal-card-coffee { border-color: #fcd34d; background: #fffdf5; }
+
+/* Etusivun pikapainikkeiden pino (Huoltovahti Ruokasuunnittelun alla) */
+.hero-quick-stack {
+  display: inline-flex; flex-direction: column; align-items: flex-start; gap: 5px; margin-left: 4px;
+}
+.hero-quick-row {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+}
+.hero-quick-row .hero-foodplan-btn,
+.hero-quick-row .hero-contracts-btn { margin-left: 0; }
+.hero-maint-btn {
+  padding: 3px 10px; border-radius: 999px; border: none; background: #ccfbf1; color: #115e59;
+  font-weight: 800; font-size: 0.66rem; cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.hero-maint-alert { background: #fef08a; color: #854d0e; }
+
+/* Huolto- ja vaihtovälivahti */
+.maint-summary-hero {
+  background: linear-gradient(145deg, #134e4a 0%, #0f766e 100%); color: #ffffff;
+  border-radius: 16px; padding: 14px; margin-bottom: 14px; box-shadow: var(--shadow-md);
+}
+.maint-sum-label { font-size: 0.68rem; font-weight: 800; color: #99f6e4; letter-spacing: 0.04em; }
+.maint-add-top-btn {
+  padding: 8px 12px; border-radius: 10px; border: none; background: #5eead4; color: #134e4a;
+  font-weight: 800; font-size: 0.78rem; cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.maint-kpi-overdue { background: rgba(239, 68, 68, 0.38); border-color: #fca5a5; }
+.maint-filter-on { border-color: #0f766e; background: #ccfbf1; color: #115e59; }
+.maint-form-card { border-color: #5eead4; background: #f8fafc; }
+
+.maint-card {
+  background: #ffffff; border: 1.5px solid var(--border); border-radius: 14px; padding: 12px;
+  margin-bottom: 10px; box-shadow: var(--shadow-sm);
+}
+.maint-card-overdue { border-color: #f87171; box-shadow: 0 2px 8px rgba(239, 68, 68, 0.1); }
+.maint-card-soon { border-color: #facc15; }
+.maint-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.maint-interval-pill {
+  font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+  background: #f1f5f9; color: #334155;
+}
+.maint-name { font-size: 0.96rem; font-weight: 800; color: #0f172a; }
+
+.maint-status-box { margin-top: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid; }
+.maint-st-overdue { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.maint-st-soon { background: #fefce8; border-color: #fef08a; color: #854d0e; }
+.maint-st-ok { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+.maint-st-badge { font-size: 0.8rem; font-weight: 900; }
+.maint-st-sub { font-size: 0.72rem; font-weight: 600; margin-top: 2px; opacity: 0.9; }
+
+.maint-spec-box {
+  margin-top: 8px; font-size: 0.75rem; color: #334155; background: #f8fafc;
+  border: 1px solid #e2e8f0; padding: 6px 9px; border-radius: 8px; line-height: 1.35;
+}
+.maint-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.maint-done-btn {
+  padding: 7px 12px; border-radius: 8px; border: none; background: #16a34a; color: #ffffff;
+  font-size: 0.76rem; font-weight: 800; cursor: pointer; font-family: inherit;
+}
+.maint-done-btn:active { background: #15803d; }
+.maint-shop-btn {
+  padding: 6px 10px; border-radius: 8px; border: 1.5px solid #99f6e4; background: #f0fdfa;
+  color: #0f766e; font-size: 0.73rem; font-weight: 800; cursor: pointer; font-family: inherit;
+}
+.maint-shop-on { background: #dcfce7; border-color: #86efac; color: #166534; }

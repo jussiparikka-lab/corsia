@@ -58,8 +58,15 @@ function renderHome() {
       <div class="hero-counter-tag" style="flex-wrap: wrap;">
         <span>Ostettavaa listalla:</span>
         <span class="hero-counter-val">${totalActive} kpl</span>
-        <button class="hero-foodplan-btn" onclick="navigate('foodplan')">🍳 Ruokasuunnittelu</button>
-        <button class="hero-contracts-btn" onclick="navigate('contracts')">📉 Kilpailutus</button>
+        <div class="hero-quick-stack">
+          <div class="hero-quick-row">
+            <button class="hero-foodplan-btn" onclick="navigate('foodplan')">🍳 Ruokasuunnittelu</button>
+            <button class="hero-contracts-btn" onclick="navigate('contracts')">📉 Kilpailutus</button>
+          </div>
+          <button class="hero-maint-btn ${(() => { const ms = getMaintenanceSummary(); return ms.overdueCount > 0 ? "hero-maint-alert" : ""; })()}" onclick="navigate('maintenance')">
+            🔧 Huoltovahti${(() => { const ms = getMaintenanceSummary(); return ms.overdueCount > 0 ? ` • ${ms.overdueCount} ajankohtainen` : ms.soonCount > 0 ? ` • ${ms.soonCount} pian` : ""; })()}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -1690,6 +1697,196 @@ function renderContracts() {
   `;
 }
 
+
+// ---------- Huolto- ja vaihtovälivahti ----------
+function renderMaintenanceForm() {
+  const editing = maintUi.editingId
+    ? (appState.maintenance || []).find(x => x.id === maintUi.editingId)
+    : null;
+  const catOpts = MAINTENANCE_CATEGORIES.map(c =>
+    `<option value="${esc(c.id)}" ${(editing?.cat || "koti_kasvit") === c.id ? "selected" : ""}>${esc(c.label)}</option>`
+  ).join("");
+  const shopCatOpts = Object.keys(CATEGORY_THEMES).map(c =>
+    `<option value="${esc(c)}" ${(editing?.shopCat || "Hygienia") === c ? "selected" : ""}>${esc(c)}</option>`
+  ).join("");
+  const unit = editing?.intervalUnit || "months";
+
+  return `
+    <div class="add-widget-card maint-form-card">
+      <div class="add-widget-header">
+        <span class="add-widget-title">${editing ? "✏️ Muokkaa huoltokohdetta" : "+ Lisää uusi huolto / muistutus"}</span>
+        <button class="tc-close-btn" onclick="closeMaintForm()">✕ Sulje</button>
+      </div>
+
+      <label class="cf-label">Kategoria</label>
+      <select id="mf-cat" class="soffa-category-select">${catOpts}</select>
+
+      <label class="cf-label">Huollon tai tehtävän nimi *</label>
+      <input type="text" id="mf-name" class="soffa-input-name" style="width:100%; margin-bottom:8px;" placeholder="Esim. Kukkien kastelu / SodaStream-pullo" value="${esc(editing?.name || "")}">
+
+      <div class="cf-grid-2">
+        <div>
+          <label class="cf-label">Toisto- / vaihtoväli</label>
+          <div style="display:flex; gap:6px;">
+            <input type="number" id="mf-int-val" class="soffa-input-name" style="width:74px; flex:none;" min="1" max="365" value="${esc(String(editing?.intervalValue ?? 2))}">
+            <select id="mf-int-unit" class="soffa-category-select" style="margin-bottom:0; flex:1;">
+              <option value="days" ${unit === "days" ? "selected" : ""}>päivän välein</option>
+              <option value="weeks" ${unit === "weeks" ? "selected" : ""}>viikon välein</option>
+              <option value="months" ${unit === "months" ? "selected" : ""}>kuukauden välein</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="cf-label">Seuraava eräpäivä (tyhjä = laskee autom.)</label>
+          <input type="date" id="mf-nextdue" class="soffa-input-name" style="width:100%;" value="${esc(editing?.nextDue || "")}">
+        </div>
+      </div>
+
+      <div class="cf-grid-2" style="margin-top:8px;">
+        <div>
+          <label class="cf-label">Viimeksi tehty (valinnainen)</label>
+          <input type="date" id="mf-lastdone" class="soffa-input-name" style="width:100%;" value="${esc(editing?.lastDone || "")}">
+        </div>
+        <div>
+          <label class="cf-label">Speksit / Malli / Ohje</label>
+          <input type="text" id="mf-spec" class="soffa-input-name" style="width:100%;" placeholder="Esim. Miele FJM / 2.5 bar" value="${esc(editing?.spec || "")}">
+        </div>
+      </div>
+
+      <div class="cf-grid-2" style="margin-top:8px; margin-bottom:10px;">
+        <div>
+          <label class="cf-label">Ostoslistalle lisättävä tarvike (valinnainen)</label>
+          <input type="text" id="mf-shopitem" class="soffa-input-name" style="width:100%;" placeholder="Esim. Kalkinpoistoaine" value="${esc(editing?.shopItem || "")}">
+        </div>
+        <div>
+          <label class="cf-label">Tarvikkeen kauppaosasto</label>
+          <select id="mf-shopcat" class="soffa-category-select" style="margin-bottom:0;">${shopCatOpts}</select>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button class="route-btn route-btn-cancel" style="min-height:40px;" onclick="closeMaintForm()">Peruuta</button>
+        <button class="btn-submit-add" style="flex:2; background:#0f766e;" onclick="saveMaintFromForm()">✓ Tallenna huoltovahtiin</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderMaintenance() {
+  const { list, enriched, overdueCount, soonCount, okCount } = getMaintenanceSummary();
+  const urgentTotal = overdueCount + soonCount;
+
+  const filterChips = [
+    { id: "all", label: `Kaikki (${list.length})` },
+    ...(urgentTotal > 0 ? [{ id: "due", label: `⏰ Ajankohtaiset (${urgentTotal})` }] : []),
+    ...MAINTENANCE_CATEGORIES
+      .map(cat => ({
+        id: cat.id,
+        label: `${cat.icon} ${cat.label.replace(/^[^\s]+\s/, "")}`,
+        count: list.filter(x => x.cat === cat.id).length
+      }))
+      .filter(x => x.count > 0)
+      .map(x => ({ id: x.id, label: `${x.label} (${x.count})` }))
+  ];
+
+  const visible = maintUi.filterCat === "all"
+    ? enriched
+    : maintUi.filterCat === "due"
+      ? enriched.filter(x => x.t.state === "overdue" || x.t.state === "soon")
+      : enriched.filter(x => x.m.cat === maintUi.filterCat);
+
+  const cardsHtml = visible.length === 0
+    ? `<div class="recipe-card" style="text-align:center; padding:26px 14px; color:#64748b;">
+         <div style="font-size:1.8rem; margin-bottom:6px;">🔧</div>
+         <div style="font-weight:800; color:#1e293b;">Ei huoltokohteita tässä suodattimessa</div>
+         <div style="font-size:0.76rem; margin-top:4px;">Kaikki kunnossa tai lisää uusi kohde yläkulman painikkeesta!</div>
+       </div>`
+    : visible.map(({ m, t, meta }) => {
+        const safeId = esc(m.id);
+        const stateCls = t.state === "overdue" ? "maint-card-overdue" : t.state === "soon" ? "maint-card-soon" : "maint-card-ok";
+        const shopAlready = m.shopItem
+          ? appState.items.some(it => it.active && !it.done && it.name.toLowerCase().includes(String(m.shopItem).trim().toLowerCase()))
+          : false;
+
+        return `
+          <div class="maint-card ${stateCls}">
+            <div class="maint-card-top">
+              <span class="contract-cat-pill" style="background:${meta.bg}; border-color:${meta.border}; color:${meta.text};">
+                ${meta.icon} ${esc(meta.label.replace(/^[^\s]+\s/, ""))}
+              </span>
+              <span class="maint-interval-pill">🔁 ${esc(formatIntervalLabel(m.intervalValue, m.intervalUnit))}</span>
+            </div>
+
+            <div class="maint-name">${esc(m.name)}</div>
+
+            <div class="maint-status-box maint-st-${t.state}">
+              <div class="maint-st-badge">${esc(t.badge)}</div>
+              <div class="maint-st-sub">${esc(t.sub)}</div>
+            </div>
+
+            ${m.spec ? `<div class="maint-spec-box">📌 <strong>Speksit / ohje:</strong> ${esc(m.spec)}</div>` : ""}
+
+            <div class="maint-actions">
+              <button class="maint-done-btn" onclick="markMaintDoneToday('${safeId}')">✓ Tehty tänään</button>
+              ${m.shopItem ? `
+                <button class="maint-shop-btn ${shopAlready ? "maint-shop-on" : ""}" onclick="addMaintItemToShoppingList('${safeId}')">
+                  ${shopAlready ? `✓ Listalla: ${esc(m.shopItem)}` : `🛒 + ${esc(m.shopItem)}`}
+                </button>
+              ` : ""}
+              ${t.state === "overdue" || t.state === "soon" ? `
+                <button class="contract-btn" onclick="snoozeMaintDays('${safeId}', 7)" title="Siirrä viikolla eteenpäin">+7 pv</button>
+              ` : ""}
+              <button class="contract-btn" onclick="openMaintForm('${safeId}')">✏️</button>
+              <button class="contract-btn contract-btn-del" onclick="deleteMaintItem('${safeId}')" aria-label="Poista">🗑️</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+  return `
+    <div class="main-content" style="padding-top: 14px;">
+
+      <!-- Yhteenveto -->
+      <div class="maint-summary-hero">
+        <div class="contracts-sum-top">
+          <div>
+            <div class="maint-sum-label">KODIN, KASVIEN & AUTON MUISTILISTA</div>
+            <div class="contracts-sum-val">Huolto- & Vaihtovälivahti</div>
+            <div style="font-size:0.72rem; color:#ccfbf1; margin-top:2px;">Kuittaa tehdyksi yhdellä napilla – seuraava päivä siirtyy automaattisesti.</div>
+          </div>
+          <button class="maint-add-top-btn" onclick="${maintUi.formOpen ? "closeMaintForm()" : "openMaintForm()"}">
+            ${maintUi.formOpen ? "✕ Sulje" : "+ Uusi kohde"}
+          </button>
+        </div>
+
+        <div class="contracts-kpi-row">
+          <div class="contracts-kpi ${overdueCount > 0 ? "maint-kpi-overdue" : ""}">
+            <span class="contracts-kpi-num">${overdueCount}</span>
+            <span class="contracts-kpi-txt">Erääntynyt / Nyt</span>
+          </div>
+          <div class="contracts-kpi ${soonCount > 0 ? "contracts-kpi-soon" : ""}">
+            <span class="contracts-kpi-num">${soonCount}</span>
+            <span class="contracts-kpi-txt">Tulossa pian</span>
+          </div>
+          <div class="contracts-kpi">
+            <span class="contracts-kpi-num">${okCount}</span>
+            <span class="contracts-kpi-txt">Kunnossa</span>
+          </div>
+        </div>
+      </div>
+
+      ${maintUi.formOpen ? renderMaintenanceForm() : ""}
+
+      <div class="contracts-filter-bar">
+        ${filterChips.map(ch => `<button class="contracts-filter-chip ${maintUi.filterCat === ch.id ? "maint-filter-on" : ""}" onclick="setMaintFilter('${esc(ch.id)}')">${esc(ch.label)}</button>`).join("")}
+      </div>
+
+      <div class="section-headline" style="margin-top:4px;">HUOLTOKOHTEET KIIREELLISYYSJÄRJESTYKSESSÄ (${visible.length} kpl)</div>
+      <div>${cardsHtml}</div>
+    </div>
+  `;
+}
+
 function render() {
   const root = document.getElementById("app-root");
   const navHeader = document.getElementById("subpage-nav-header");
@@ -1720,6 +1917,9 @@ function render() {
   } else if (currentView === "contracts") {
     if (titleSlot) titleSlot.innerHTML = `<span>📉 Perheen Kilpailutus</span>`;
     root.innerHTML = renderContracts();
+  } else if (currentView === "maintenance") {
+    if (titleSlot) titleSlot.innerHTML = `<span>🔧 Huoltovahti</span>`;
+    root.innerHTML = renderMaintenance();
   }
 }
 
