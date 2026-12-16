@@ -1397,41 +1397,54 @@ window.handleDealsScreenshot = async function(input) {
 };
 
 // ---------- Puhesanelu ja WhatsApp-tuonti ----------
-// Korjaus: jokainen sanelu on oma "istuntonsa". Vanhan tunnistimen myöhässä tulevat tapahtumat
-// ohitetaan, ja uusi sanelu odottaa että edellinen on oikeasti sulkenut mikrofonin.
-// Aiemmin vanha tunnistin jäi auki / sulki uuden sanelun, jolloin toinen äänitys ei toiminut.
+// Korjattu sanelumoottori (toimii rajattomasti peräkkäisillä painalluksilla iOS Safarissa, Android Chromessa ja työpöydällä):
+//  1. rec.start() kutsutaan SYNKRONISESTI suoraan napin painalluksen sisällä (ei await-viivettä ennen starttia!),
+//     koska mobiiliselaimet vaativat suoran user-gesturen jokaiselle uudelle mikrofonin avaukselle.
+//  2. Sulkemiseen käytetään siistiä rec.stop():ia rec.abort():n sijaan, jolloin taustan äänikanava ei jää jumiin.
+//  3. Jos selain sulkee kuuntelun kesken tauon (iOS Safari tekee tätä continuous-tilassa), aiemmin kuultu puhe
+//     säilyy puskurissa (voiceCommittedParts) ja kuuntelu jatkuu saumattomasti kunnes käyttäjä painaa Valmis/Peruuta
+//     tai pitää 4 sekunnin hiljaisuuden puheen jälkeen.
 let voiceRecognition = null;
 let voiceSessionId = 0;
+let voiceCommittedParts = [];
+let voiceLivePart = "";
 let voiceText = "";
 let voiceSilenceTimer = null;
-let voiceStarting = false;
 let voiceMode = "shopping"; // "shopping" = kauppalista, "ingredients" = ruokasuunnittelun raaka-aineet
+
 const VOICE_TEXTS = {
   shopping: { hint: 'Luettele tuotteita rauhassa (esim. "kaksi maitoa, lohi ja kurkku")', finish: "✓ Valmis (Tuo listalle)" },
   ingredients: { hint: 'Kerro mitä kaapista löytyy (esim. "kananmunia, riisiä ja paprikaa")', finish: "✓ Valmis (Lisää raaka-aineiksi)" }
 };
+
 function applyVoiceModeTexts() {
   const t = VOICE_TEXTS[voiceMode];
   const hint = document.getElementById("voice-hint"), btn = document.getElementById("voice-finish-btn");
   if (hint) hint.textContent = t.hint;
   if (btn) btn.textContent = t.finish;
 }
-let voicePrevEnded = Promise.resolve();
 
-function stopVoiceEngine() {
+function rebuildVoiceText() {
+  const all = [...voiceCommittedParts, voiceLivePart].map(s => String(s || "").trim()).filter(Boolean);
+  voiceText = all.join(", ");
+  return voiceText;
+}
+
+function stopVoiceEngine(forceAbort = false) {
   const rec = voiceRecognition;
   voiceRecognition = null;
   if (voiceSilenceTimer) { clearTimeout(voiceSilenceTimer); voiceSilenceTimer = null; }
   if (!rec) return;
-  voicePrevEnded = new Promise(resolve => {
-    const t = setTimeout(resolve, 1200);
-    rec.addEventListener("end", () => { clearTimeout(t); resolve(); }, { once: true });
-  });
+  rec.onstart = null;
   rec.onresult = null;
   rec.onerror = null;
   rec.onend = null;
-  try { rec.abort(); } catch (e) {
-    try { rec.stop(); } catch (e2) {}
+  try {
+    // stop() vapauttaa mikrofonin siististi seuraavaa äänitystä varten; abort() vain hätävarana
+    if (forceAbort) rec.abort();
+    else rec.stop();
+  } catch (e) {
+    try { rec.abort(); } catch (e2) {}
   }
 }
 
@@ -1440,17 +1453,118 @@ function hideVoiceModal() {
   if (modal) modal.style.display = "none";
 }
 
-window.startVoiceRecognition = async function(mode) {
+function attachAndStartRecognizer(SpeechRecognition, mySession) {
+  const transcriptBox = document.getElementById("voice-transcript-text");
+  const rec = new SpeechRecognition();
+  rec.lang = "fi-FI";
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+
+  rec.onresult = (event) => {
+    if (mySession !== voiceSessionId) return;
+    // Yhdistetään nykyisen tunnistusinstanssin tulokset (Android Chrome voi toistaa kumulatiivisia pätkiä)
+    const pieces = [];
+    for (let i = 0; i < event.results.length; i++) {
+      const t = String(event.results[i][0]?.transcript || "").trim();
+      if (!t) continue;
+      const last = pieces[pieces.length - 1];
+      if (last && t.toLowerCase().startsWith(last.toLowerCase())) {
+        pieces[pieces.length - 1] = t;
+      } else if (!last || !last.toLowerCase().endsWith(t.toLowerCase())) {
+        pieces.push(t);
+      }
+    }
+    voiceLivePart = pieces.join(", ");
+    const combined = rebuildVoiceText();
+    if (transcriptBox) transcriptBox.innerText = combined || "Kuunnellaan...";
+
+    if (voiceSilenceTimer) clearTimeout(voiceSilenceTimer);
+    if (combined) {
+      voiceSilenceTimer = setTimeout(() => {
+        if (mySession === voiceSessionId) finishVoiceRecognition();
+      }, 4000);
+    }
+  };
+
+  rec.onerror = (ev) => {
+    if (mySession !== voiceSessionId) return;
+    const code = ev?.error;
+    console.warn("Speech error:", code);
+    if (code === "aborted") return;
+    if (code === "no-speech") {
+      if (transcriptBox && !rebuildVoiceText()) {
+        transcriptBox.innerText = "Kuunnellaan edelleen – puhu mikrofoniin...";
+      }
+      return; // onend käynnistää tarvittaessa kuuntelun uudelleen, jos ikkuna on yhä auki
+    }
+    if (code === "not-allowed" || code === "service-not-allowed") {
+      cancelVoiceRecognition();
+      showUndoBar("⚠️ Mikrofonin käyttö on estetty selaimen asetuksista");
+      return;
+    }
+    if (code === "audio-capture") {
+      cancelVoiceRecognition();
+      showUndoBar("⚠️ Mikrofonia ei saatu käyttöön – tarkista ettei muu sovellus varaa sitä");
+      return;
+    }
+    if (code === "network") {
+      cancelVoiceRecognition();
+      showUndoBar("⚠️ Puheentunnistus vaatii verkkoyhteyden");
+    }
+  };
+
+  rec.onend = () => {
+    if (mySession !== voiceSessionId) return;
+    voiceRecognition = null;
+    // Tallennetaan tähän mennessä kuultu osuus puskuriin
+    if (voiceLivePart.trim()) {
+      voiceCommittedParts.push(voiceLivePart.trim());
+      voiceLivePart = "";
+      rebuildVoiceText();
+    }
+    // Jos modaali on yhä auki eikä käyttäjä ole painanut Valmis/Peruuta, jatketaan kuuntelua
+    // tai viedään valmis teksti perille, jos uudelleenkäynnistys ei onnistu ilman uutta painallusta (iOS)
+    const modal = document.getElementById("voice-modal");
+    const modalOpen = modal && modal.style.display !== "none";
+    if (!modalOpen) return;
+
+    try {
+      attachAndStartRecognizer(SpeechRecognition, mySession);
+    } catch (e) {
+      // Mobiiliselain esti automaattisen jatkon -> tuodaan jo kuultu teksti listalle tai suljetaan siististi
+      if (rebuildVoiceText()) {
+        finishVoiceRecognition();
+      } else {
+        cancelVoiceRecognition();
+        showUndoBar("🎙️ Puhetta ei kuultu – paina mikrofonia ja kokeile uudelleen");
+      }
+    }
+  };
+
+  voiceRecognition = rec;
+  rec.start();
+}
+
+window.startVoiceRecognition = function(mode) {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     showUndoBar("⚠️ Selaimesi ei tue puhesanelua");
     return;
   }
-  if (voiceStarting) return;
-  voiceStarting = true;
 
+  // Jos kauppanäkymän tai kokkaustilan puhesynteesi on äänessä, pysäytetään se heti ettei se blokkaa mikrofonia
+  if (typeof window.speechSynthesis !== "undefined") {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  // Kasvatetaan istuntotunnistetta ja pysäytetään mahdollinen vanha tunnistin VÄLITTÖMÄSTI (ilman awaitia!)
+  const hadActiveEngine = !!voiceRecognition;
   const mySession = ++voiceSessionId;
-  stopVoiceEngine(); // varmistetaan ettei vanha tunnistin ole enää päällä
+  stopVoiceEngine(true);
+
+  voiceCommittedParts = [];
+  voiceLivePart = "";
   voiceText = "";
   voiceMode = mode === "ingredients" ? "ingredients" : "shopping";
   applyVoiceModeTexts();
@@ -1460,95 +1574,50 @@ window.startVoiceRecognition = async function(mode) {
   if (modal) modal.style.display = "flex";
   if (transcriptBox) transcriptBox.innerText = "Kuunnellaan...";
 
-  await voicePrevEnded;
-  if (mySession !== voiceSessionId) { voiceStarting = false; return; }
-
-  const rec = new SpeechRecognition();
-  rec.lang = "fi-FI";
-  rec.continuous = true;
-  rec.interimResults = true;
-  rec.maxAlternatives = 1;
-
-  rec.onresult = (event) => {
-    if (mySession !== voiceSessionId) return;
-    // Android Chrome toistaa välillä aiemmat tulokset – yhdistetään päällekkäiset pätkät
-    const pieces = [];
-    for (let i = 0; i < event.results.length; i++) {
-      const t = String(event.results[i][0].transcript || "").trim();
-      if (!t) continue;
-      const last = pieces[pieces.length - 1];
-      if (last && t.toLowerCase().startsWith(last.toLowerCase())) pieces[pieces.length - 1] = t;
-      else if (!last || !last.toLowerCase().endsWith(t.toLowerCase())) pieces.push(t);
-    }
-    voiceText = pieces.join(", ");
-    if (transcriptBox) transcriptBox.innerText = voiceText || "Kuunnellaan...";
-
-    if (voiceSilenceTimer) clearTimeout(voiceSilenceTimer);
-    voiceSilenceTimer = setTimeout(() => {
-      if (mySession === voiceSessionId) finishVoiceRecognition();
-    }, 3500);
-  };
-
-  rec.onerror = (ev) => {
-    if (mySession !== voiceSessionId) return;
-    const code = ev?.error;
-    console.warn("Speech error:", code);
-    if (code === "aborted") return;
-    if (code === "no-speech") {
-      if (transcriptBox && !voiceText) transcriptBox.innerText = "En kuullut puhetta – yritä uudelleen.";
-      return; // onend hoitaa sulkemisen
-    }
-    if (code === "not-allowed" || code === "service-not-allowed") {
-      cancelVoiceRecognition();
-      showUndoBar("⚠️ Mikrofonin käyttö on estetty selaimen asetuksista");
-      return;
-    }
-    if (code === "network") {
-      cancelVoiceRecognition();
-      showUndoBar("⚠️ Puheentunnistus vaatii verkkoyhteyden");
-    }
-  };
-
-  // Selain voi lopettaa kuuntelun itse (esim. hiljaisuus iPhonella). Silloin tuodaan se mitä kuultiin.
-  rec.onend = () => {
-    if (mySession !== voiceSessionId) return;
-    voiceRecognition = null;
-    voicePrevEnded = Promise.resolve();
-    if (voiceText.trim()) {
-      finishVoiceRecognition();
+  // Kutsutaan rec.start() synkronisesti suoraan käyttäjän klikkauksesta!
+  try {
+    attachAndStartRecognizer(SpeechRecognition, mySession);
+  } catch (err) {
+    console.warn("Ensimmäinen start() heitti virheen, yritetään pikana uudelleen:", err);
+    // Varapolku vain siinä erikoistilanteessa, että edellinen tunnistin oli vielä kiinni samalla millisekunnilla
+    if (hadActiveEngine) {
+      setTimeout(() => {
+        if (mySession !== voiceSessionId) return;
+        try {
+          attachAndStartRecognizer(SpeechRecognition, mySession);
+        } catch (err2) {
+          console.warn("Speech retry error:", err2);
+          voiceSessionId++;
+          voiceRecognition = null;
+          hideVoiceModal();
+          showUndoBar("⚠️ Sanelun käynnistys epäonnistui – paina mikrofonia uudelleen");
+        }
+      }, 120);
     } else {
       voiceSessionId++;
-      if (voiceSilenceTimer) { clearTimeout(voiceSilenceTimer); voiceSilenceTimer = null; }
+      voiceRecognition = null;
       hideVoiceModal();
-      showUndoBar("🎙️ Puhetta ei kuultu – kokeile uudelleen");
+      showUndoBar("⚠️ Sanelun käynnistys epäonnistui – tarkista mikrofonilupa");
     }
-  };
-
-  voiceRecognition = rec;
-  try {
-    rec.start();
-  } catch (err) {
-    console.warn("Speech init error:", err);
-    voiceSessionId++;
-    voiceRecognition = null;
-    hideVoiceModal();
-    showUndoBar("⚠️ Sanelun käynnistys epäonnistui – yritä uudelleen");
   }
-  voiceStarting = false;
 };
 
 window.cancelVoiceRecognition = function() {
   voiceSessionId++;
-  stopVoiceEngine();
+  stopVoiceEngine(false);
+  voiceCommittedParts = [];
+  voiceLivePart = "";
   voiceText = "";
   hideVoiceModal();
 };
 
 window.finishVoiceRecognition = function() {
-  const text = voiceText.trim();
+  const text = rebuildVoiceText().trim();
   const mode = voiceMode;
   voiceSessionId++;
-  stopVoiceEngine();
+  stopVoiceEngine(false);
+  voiceCommittedParts = [];
+  voiceLivePart = "";
   voiceText = "";
   hideVoiceModal();
   if (!text) return;
